@@ -594,3 +594,171 @@ dialog::backdrop {
   max-width: 100% !important;
   height: auto;
 }
+
+
+/* ─── تخصيص تقويم FullCalendar مع هوية وثيم المنصة والتصميم الدقيق ─── */
+.sanad-fullcalendar-wrapper {
+  font-family: inherit;
+  direction: rtl !important;
+  height: auto;
+}
+
+.sanad-fullcalendar-wrapper .fc {
+  font-family: inherit;
+  direction: rtl !important;
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: transparent;
+  --fc-neutral-bg-color: var(--muted);
+  --fc-list-event-hover-bg-color: var(--muted);
+  --fc-today-bg-color: transparent;
+  height: auto !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-theme-standard th,
+.sanad-fullcalendar-wrapper .fc-theme-standard td {
+  border: 1px solid var(--border) !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-scrollgrid {
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-scroller {
+  overflow: visible !important;
+  height: auto !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-view-harness {
+  height: auto !important;
+}
+
+/* رأس أعمدة أيام الأسبوع (السبت، الأحد، ...) وإضافة مسافة واضحة وفاصل */
+.sanad-fullcalendar-wrapper [role="columnheader"],
+.sanad-fullcalendar-wrapper .fc-col-header-cell {
+  background-color: transparent !important;
+  border-bottom: 1px solid var(--border) !important;
+  padding-top: 12px !important;
+  padding-bottom: 14px !important;
+  text-align: center !important;
+}
+
+.sanad-fullcalendar-wrapper [role="columnheader"] .fc-monarch-a3B,
+.sanad-fullcalendar-wrapper .fc-col-header-cell-cushion {
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  color: var(--muted-foreground) !important;
+  letter-spacing: 0.02em !important;
+  display: block !important;
+  text-align: center !important;
+}
+
+/* مسافة علوية واضحة داخل كل خلية يوم لإبعاد رقم اليوم عن اسم اليوم والحدود العلوية */
+.sanad-fullcalendar-wrapper [role="cell"],
+.sanad-fullcalendar-wrapper .fc-daygrid-day-frame {
+  min-height: 115px !important;
+  padding: 8px 6px !important;
+  height: 100% !important;
+}
+
+.sanad-fullcalendar-wrapper [role="cell"] [role="presentation"]:first-child,
+.sanad-fullcalendar-wrapper .fc-daygrid-day-top {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  padding: 4px 6px !important;
+  margin-top: 6px !important;
+  margin-bottom: 6px !important;
+  text-align: right !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-daygrid-day-number,
+.sanad-fullcalendar-wrapper [role="cell"] [role="presentation"]:first-child > div:last-child,
+.sanad-fullcalendar-wrapper [role="cell"] .fc-daygrid-day-number,
+.sanad-fullcalendar-wrapper .fc-daygrid-day-top a,
+.sanad-fullcalendar-wrapper .fc-daygrid-day-top span {
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  color: var(--foreground) !important;
+  text-decoration: none !important;
+  padding: 2px 4px !important;
+  margin-inline-end: auto !important;
+  text-align: right !important;
+}
+
+/* علامة اليوم الحالي البنفسجية الموفية المطابقة لثيم وهوية المنصة */
+.sanad-fullcalendar-wrapper .fc-day-today .fc-daygrid-day-number {
+  background-color: #7c3aed !important;
+  color: #ffffff !important;
+  border-radius: 9999px !important;
+  width: 24px !important;
+  height: 24px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-weight: 700 !important;
+  font-size: 0.75rem !important;
+  box-shadow: 0 1px 3px rgba(124, 58, 237, 0.35) !important;
+}
+
+/* الأيام التي لا تتبع الشهر الحالي: خلفية رصاصية فاتحة واضحة مطابقة للصورة تماماً */
+.sanad-fullcalendar-wrapper .sanad-other-month-cell,
+.sanad-fullcalendar-wrapper [role="cell"]:has(.fc-monarch-bZ0),
+.sanad-fullcalendar-wrapper [role="cell"].sanad-other-month-cell,
+.sanad-fullcalendar-wrapper .fc-theme-standard td.fc-day-other,
+.sanad-fullcalendar-wrapper .fc-daygrid-day.fc-day-other,
+.sanad-fullcalendar-wrapper .fc-day-other {
+  background-color: #f1f3f5 !important;
+}
+
+:is(.dark) .sanad-fullcalendar-wrapper .sanad-other-month-cell,
+:is(.dark) .sanad-fullcalendar-wrapper [role="cell"]:has(.fc-monarch-bZ0),
+:is(.dark) .sanad-fullcalendar-wrapper [role="cell"].sanad-other-month-cell,
+:is(.dark) .sanad-fullcalendar-wrapper .fc-theme-standard td.fc-day-other,
+:is(.dark) .sanad-fullcalendar-wrapper .fc-daygrid-day.fc-day-other,
+:is(.dark) .sanad-fullcalendar-wrapper .fc-day-other {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-day-other .fc-daygrid-day-number {
+  color: var(--muted-foreground) !important;
+  opacity: 0.45 !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-daygrid-event {
+  background: transparent !important;
+  border: none !important;
+  margin: 2px 0 !important;
+  padding: 0 !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-daygrid-event-harness {
+  margin: 2px 0 !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-button {
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  padding: 0.35rem 0.75rem !important;
+  border-radius: 8px !important;
+  transition: all 0.15s ease !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-button-primary {
+  background-color: var(--card) !important;
+  border-color: var(--border) !important;
+  color: var(--foreground) !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-button-primary:hover {
+  background-color: var(--muted) !important;
+  border-color: var(--border) !important;
+}
+
+.sanad-fullcalendar-wrapper .fc-button-active {
+  background-color: #7c3aed !important;
+  border-color: #7c3aed !important;
+  color: #ffffff !important;
+}

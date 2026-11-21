@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import {
 	IconAlertTriangle,
 	IconChevronLeft,
@@ -9,7 +7,9 @@ import {
 	IconUserPlus,
 	IconUsers,
 } from "@tabler/icons-react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Spinner } from "@/components/common/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,22 +19,18 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ClassroomDialog } from "@/features/services/classrooms/components/classroom-dialog";
 import { AssignStaffDialog } from "@/features/services/classrooms/components/assign-staff-dialog";
 import { AssignStudentDialog } from "@/features/services/classrooms/components/assign-student-dialog";
+import { ClassroomDialog } from "@/features/services/classrooms/components/classroom-dialog";
 import { DeleteClassroomDialog } from "@/features/services/classrooms/components/delete-classroom-dialog";
 import { ClassroomOverviewTab } from "@/features/services/classrooms/components/tabs/classroom-overview-tab";
-import { ClassroomStaffTab } from "@/features/services/classrooms/components/tabs/classroom-staff-tab";
-import { ClassroomStudentsTab } from "@/features/services/classrooms/components/tabs/classroom-students-tab";
 import { ClassroomScheduleTab } from "@/features/services/classrooms/components/tabs/classroom-schedule-tab";
+import { ClassroomStaffTab } from "@/features/services/classrooms/components/tabs/classroom-staff-tab";
 import { ClassroomStatsTab } from "@/features/services/classrooms/components/tabs/classroom-stats-tab";
+import { ClassroomStudentsTab } from "@/features/services/classrooms/components/tabs/classroom-students-tab";
 import { useClassroom } from "@/features/services/classrooms/hooks/use-classrooms";
 import { usePageHeaderTakeover } from "@/hooks/use-page-header-takeover";
 import { cn } from "@/lib/utils";
-
-export const Route = createFileRoute("/_pathless-layout/services/classrooms_/$classroomId")({
-	component: ClassroomDetailPage,
-});
 
 const CLASSROOM_TABS = [
 	{ value: "overview", label: "معلومات الفصل" },
@@ -45,14 +41,43 @@ const CLASSROOM_TABS = [
 ] as const;
 
 type ClassroomTabValue = (typeof CLASSROOM_TABS)[number]["value"];
+const VALID_TABS: ClassroomTabValue[] = ["overview", "staff", "students", "schedule", "stats"];
+
+export interface ClassroomDetailSearch {
+	tab?: ClassroomTabValue;
+}
+
+export const Route = createFileRoute("/_pathless-layout/services/classrooms_/$classroomId")({
+	validateSearch: (search: Record<string, unknown>): ClassroomDetailSearch => {
+		const rawTab = search.tab as string | undefined;
+		const tab =
+			rawTab && VALID_TABS.includes(rawTab as ClassroomTabValue)
+				? (rawTab as ClassroomTabValue)
+				: "overview";
+		return { tab };
+	},
+	component: ClassroomDetailPage,
+});
 
 function ClassroomDetailPage() {
 	const { classroomId } = Route.useParams();
-	const navigate = useNavigate();
+	const { tab = "overview" } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const { classroom, isLoading, refetch } = useClassroom(classroomId);
 
-	// التبويب النشط افتراضياً هو "معلومات الفصل"
-	const [activeTab, setActiveTab] = useState<ClassroomTabValue>("overview");
+	// التبويب النشط مستمد مباشرة من معلمات البحث بالرابط (URL Search Query)
+	const activeTab = tab;
+
+	const handleTabChange = (nextTab: ClassroomTabValue) => {
+		void navigate({
+			search: (prev) => ({
+				...prev,
+				tab: nextTab,
+			}),
+			replace: true,
+		});
+	};
+
 	const [editOpen, setEditOpen] = useState(false);
 	const [assignStaffOpen, setAssignStaffOpen] = useState(false);
 	const [assignStudentOpen, setAssignStudentOpen] = useState(false);
@@ -74,7 +99,7 @@ function ClassroomDetailPage() {
 	if (isLoading) {
 		return (
 			<div className="flex flex-1 items-center justify-center min-h-[400px]">
-				<Spinner /> ى
+				<Spinner />
 			</div>
 		);
 	}
@@ -84,8 +109,13 @@ function ClassroomDetailPage() {
 			<div className="flex flex-1 flex-col items-center justify-center gap-3 p-8">
 				<IconAlertTriangle className="size-10 text-amber-500" />
 				<h2 className="text-lg font-bold">لم يتم العثور على الفصل الدراسي</h2>
-				<p className="text-sm text-muted-foreground">الفصل المطلوب غير موجود أو ربما تم حذفه.</p>
-				<Button asChild variant="outline">
+				<p className="text-sm text-muted-foreground">
+					الفصل المطلوب غير موجود أو ربما تم حذفه.
+				</p>
+				<Button
+					asChild
+					variant="outline"
+				>
 					<Link to="/services/classrooms">العودة لقائمة الفصول</Link>
 				</Button>
 			</div>
@@ -94,7 +124,10 @@ function ClassroomDetailPage() {
 
 	// ترويسة الصفحة الموحدة — تُحقن عبر الـ Portal في شريط الهيدر العلوي مطابقة للصورة تماماً
 	const headerContent = (
-		<div className="flex items-center gap-2" dir="rtl">
+		<div
+			className="flex items-center gap-2"
+			dir="rtl"
+		>
 			{/* مسار التنقل: الفصول > اسم الفصل */}
 			<Link
 				to="/services/classrooms"
@@ -126,15 +159,24 @@ function ClassroomDetailPage() {
 					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="start">
-					<DropdownMenuItem className="gap-2 text-xs" onSelect={() => setEditOpen(true)}>
+					<DropdownMenuItem
+						className="gap-2 text-xs"
+						onSelect={() => setEditOpen(true)}
+					>
 						<IconEdit className="size-3.5" />
 						تعديل الفصل
 					</DropdownMenuItem>
-					<DropdownMenuItem className="gap-2 text-xs" onSelect={() => setAssignStaffOpen(true)}>
+					<DropdownMenuItem
+						className="gap-2 text-xs"
+						onSelect={() => setAssignStaffOpen(true)}
+					>
 						<IconUserPlus className="size-3.5" />
 						تعيين موظف
 					</DropdownMenuItem>
-					<DropdownMenuItem className="gap-2 text-xs" onSelect={() => setAssignStudentOpen(true)}>
+					<DropdownMenuItem
+						className="gap-2 text-xs"
+						onSelect={() => setAssignStudentOpen(true)}
+					>
 						<IconUsers className="size-3.5" />
 						تعيين طالب
 					</DropdownMenuItem>
@@ -160,7 +202,7 @@ function ClassroomDetailPage() {
 						<button
 							key={tItem.value}
 							type="button"
-							onClick={() => setActiveTab(tItem.value)}
+							onClick={() => handleTabChange(tItem.value)}
 							aria-pressed={isActive}
 							className={cn(
 								"flex h-[26px] items-center justify-center whitespace-nowrap rounded-[4px] border-[0.75px] px-2.5 text-[11px] font-medium transition-colors cursor-pointer",
@@ -178,14 +220,20 @@ function ClassroomDetailPage() {
 	);
 
 	return (
-		<div className="flex flex-1 flex-col min-h-0 overflow-hidden" dir="rtl">
+		<div
+			className="flex flex-1 flex-col min-h-0 overflow-hidden"
+			dir="rtl"
+		>
 			{/* حقن الترويسة والتبويبات في الهيدر العلوي الموحد */}
 			{slot && createPortal(headerContent, slot)}
 
 			{/* محتوى التبويب النشط */}
 			<div className="flex-1 flex flex-col min-h-0">
 				{activeTab === "staff" && (
-					<ClassroomStaffTab classroom={classroom} onRefetch={refetch} />
+					<ClassroomStaffTab
+						classroom={classroom}
+						onRefetch={refetch}
+					/>
 				)}
 
 				{activeTab === "overview" && (
@@ -198,16 +246,15 @@ function ClassroomDetailPage() {
 				)}
 
 				{activeTab === "students" && (
-					<ClassroomStudentsTab classroom={classroom} onRefetch={refetch} />
+					<ClassroomStudentsTab
+						classroom={classroom}
+						onRefetch={refetch}
+					/>
 				)}
 
-				{activeTab === "schedule" && (
-					<ClassroomScheduleTab classroom={classroom} />
-				)}
+				{activeTab === "schedule" && <ClassroomScheduleTab classroom={classroom} />}
 
-				{activeTab === "stats" && (
-					<ClassroomStatsTab classroom={classroom} />
-				)}
+				{activeTab === "stats" && <ClassroomStatsTab classroom={classroom} />}
 			</div>
 
 			{/* نوافذ الإجراءات (تعديل / تعيين / حذف) */}

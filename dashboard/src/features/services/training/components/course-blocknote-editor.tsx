@@ -1,16 +1,26 @@
 import { BlockNoteSchema, filterSuggestionItems, type PartialBlock } from "@blocknote/core";
+import { SideMenuExtension } from "@blocknote/core/extensions";
 import { ar } from "@blocknote/core/locales";
 import { BlockNoteView } from "@blocknote/mantine";
 import {
+	BlockColorsItem,
+	DragHandleMenu,
 	FormattingToolbar,
 	FormattingToolbarController,
 	getDefaultReactSlashMenuItems,
 	getFormattingToolbarItems,
+	RemoveBlockItem,
+	SideMenu,
 	SideMenuController,
+	type SideMenuProps,
 	SuggestionMenuController,
+	TableColumnHeaderItem,
+	TableRowHeaderItem,
 	useBlockNoteEditor,
 	useComponentsContext,
 	useCreateBlockNote,
+	useDictionary,
+	useExtensionState,
 	useSelectedBlocks,
 } from "@blocknote/react";
 import {
@@ -21,6 +31,7 @@ import {
 } from "@blocknote/xl-multi-column";
 import { IconLayoutColumns } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import "@blocknote/mantine/style.css";
 import { uploadFileForEditor } from "../hooks/use-page-editor";
 
@@ -101,6 +112,88 @@ function CustomFormattingToolbar() {
 			{getFormattingToolbarItems()}
 			<WriteBesideMediaButton key="writeBesideMediaButton" />
 		</FormattingToolbar>
+	);
+}
+
+/** عنصر استنساخ الفقرة أو الكتل المحددة في قائمة مقبض السحب الجانبي */
+function DuplicateBlockItem({ children }: { children?: React.ReactNode }) {
+	const Components = useComponentsContext();
+	const editor = useBlockNoteEditor(pageSchema);
+
+	const block = useExtensionState(SideMenuExtension, {
+		editor,
+		selector: (state) => state?.block,
+	});
+
+	if (!Components || !block) {
+		return null;
+	}
+
+	const handleDuplicate = () => {
+		try {
+			const selectedBlocks = editor.getSelection()?.blocks;
+			const blocksToDuplicate = selectedBlocks?.some((b) => b.id === block.id)
+				? selectedBlocks
+				: [block];
+
+			// دالة استنساخ عميقة للكتلة مع حذف الـ id ليقوم BlockNote بتوليد id فريد جديد
+			// biome-ignore lint/suspicious/noExplicitAny: BlockNote block recursive clone
+			const cloneBlock = (b: any): any => ({
+				type: b.type,
+				props: b.props ? { ...b.props } : undefined,
+				content: b.content ? JSON.parse(JSON.stringify(b.content)) : undefined,
+				children: b.children?.length ? b.children.map(cloneBlock) : undefined,
+			});
+
+			const lastBlock = blocksToDuplicate[blocksToDuplicate.length - 1];
+			const clonedBlocks = blocksToDuplicate.map(cloneBlock);
+
+			const inserted = editor.insertBlocks(clonedBlocks, lastBlock.id, "after");
+
+			if (Array.isArray(inserted) && inserted.length > 0) {
+				editor.setTextCursorPosition(inserted[0], "end");
+				editor.focus();
+			}
+
+			toast.success("تم استنساخ الفقرة بنجاح");
+		} catch (err) {
+			console.error("Failed to duplicate block:", err);
+			toast.error("فشل استنساخ الفقرة");
+		}
+	};
+
+	return (
+		<Components.Generic.Menu.Item
+			className="bn-menu-item"
+			onClick={handleDuplicate}
+		>
+			{children || "استنساخ الفقرة"}
+		</Components.Generic.Menu.Item>
+	);
+}
+
+/** قائمة مقبض السحب المخصصة وتحتوي على الحذف، استنساخ الفقرة، والألوان */
+function CustomDragHandleMenu() {
+	const dict = useDictionary();
+
+	return (
+		<DragHandleMenu>
+			<RemoveBlockItem>{dict.drag_handle.delete_menuitem}</RemoveBlockItem>
+			<DuplicateBlockItem>استنساخ الفقرة</DuplicateBlockItem>
+			<BlockColorsItem>{dict.drag_handle.colors_menuitem}</BlockColorsItem>
+			<TableRowHeaderItem>{dict.drag_handle.header_row_menuitem}</TableRowHeaderItem>
+			<TableColumnHeaderItem>{dict.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
+		</DragHandleMenu>
+	);
+}
+
+/** القائمة الجانبية المخصصة للمحرر */
+function CustomSideMenu(props: SideMenuProps) {
+	return (
+		<SideMenu
+			{...props}
+			dragHandleMenu={CustomDragHandleMenu}
+		/>
 	);
 }
 
@@ -222,6 +315,7 @@ export function CourseBlockNoteEditor({
 			>
 				<FormattingToolbarController formattingToolbar={CustomFormattingToolbar} />
 				<SideMenuController
+					sideMenu={CustomSideMenu}
 					floatingUIOptions={{
 						useFloatingOptions: {
 							placement: "right-start",
