@@ -48,11 +48,9 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
 import { useAcademicStageOptions } from "@/features/services/classrooms/hooks/use-classrooms";
 import {
 	type SheetStep,
@@ -64,7 +62,12 @@ import type { FormProgress } from "@/hooks/use-form-progress";
 import { cn } from "@/lib/utils";
 import type { TrainingPage, TrainingPagePayload } from "../hooks/use-training-pages";
 import { CoursePageContent } from "./course-page-content";
-import { CoursePageBlocksField, createInitialPageContent } from "./course-page-inline-editor";
+import {
+	CoursePageBlocksField,
+	createInitialPageContent,
+	readPages,
+	serializePages,
+} from "./course-page-inline-editor";
 
 const PAGE_STEPS: readonly SheetStep[] = [
 	{ step: 1, title: "المعلومات الأساسية", icon: IconLayoutGrid },
@@ -215,6 +218,11 @@ export const extractNotesTag = (text: string | null | undefined): string => {
 	return match?.[1]?.trim() || "";
 };
 
+function contentWithPageTitle(content: string, title: string) {
+	const pages = readPages(content);
+	return serializePages(pages.map((item, index) => (index === 0 ? { ...item, title } : item)));
+}
+
 export interface PageDialogProps {
 	open: boolean;
 	onClose: () => void;
@@ -239,6 +247,7 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 	const [locationMode, setLocationMode] = useState<"ONLINE" | "IN_PERSON" | "HYBRID" | "">("");
 	const [status, setStatus] = useState<"DRAFT" | "PUBLISHED">("DRAFT");
 	const [content, setContent] = useState("");
+	const [activePreviewPageId, setActivePreviewPageId] = useState<string | null>(null);
 
 	// الأيقونة واللون
 	const [selectedIcon, setSelectedIcon] = useState("file-text");
@@ -376,13 +385,13 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 				setStatus(page.status || "DRAFT");
 
 				const rawContent = page.content;
-				if (typeof rawContent === "string") {
-					setContent(rawContent);
-				} else if (rawContent) {
-					setContent(JSON.stringify(rawContent));
-				} else {
-					setContent(createInitialPageContent());
-				}
+				const loadedContent =
+					typeof rawContent === "string"
+						? rawContent
+						: rawContent
+							? JSON.stringify(rawContent)
+							: createInitialPageContent();
+				setContent(contentWithPageTitle(loadedContent, page.title || ""));
 				setFurthest(2);
 			} else {
 				setTitle("");
@@ -428,16 +437,14 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 				isComplete: Boolean(hasBlocks),
 			};
 		}
-		const hasTitle = Boolean(title.trim());
-		const hasSummary = Boolean(summary.trim());
-		const filled = (hasTitle ? 1 : 0) + (hasSummary ? 1 : 0);
+		const hasTitle = title.trim().length >= 2;
 		return {
-			filledCount: filled,
-			requiredCount: 2,
-			progress: hasTitle ? 50 : 0,
+			filledCount: hasTitle ? 1 : 0,
+			requiredCount: 1,
+			progress: hasTitle ? 100 : 0,
 			isComplete: hasTitle,
 		};
-	}, [step, content, title, summary]);
+	}, [step, content, title]);
 
 	const handleCloseAttempt = useCallback(() => {
 		if (isDirty) {
@@ -452,6 +459,7 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 		if (!tpl) {
 			setSelectedTemplateId("none");
 			setTitle("");
+			setContent(contentWithPageTitle(content, ""));
 			setSummary("");
 			setNotes("");
 			setCategory("عام وتوجيهي");
@@ -466,6 +474,7 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 
 		setSelectedTemplateId(tpl.id);
 		setTitle(tpl.title);
+		setContent(contentWithPageTitle(content, tpl.title));
 		setSummary(tpl.summary);
 		setNotes(tpl.notes || "");
 		setCategory(tpl.category);
@@ -523,18 +532,19 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 	};
 
 	const handleProceedToStep2 = () => {
-		if (!title.trim()) {
-			toast.error("يرجى إدخال عنوان الصفحة للمتابعة");
+		const trimmedTitle = title.trim();
+		if (!trimmedTitle) {
+			toast.error("يرجى إدخال اسم الصفحة");
 			return;
 		}
+		setContent((prev) => contentWithPageTitle(prev, trimmedTitle));
 		setStep(2);
 		setFurthest((f) => Math.max(f, 2));
 	};
 
 	const handleSave = async (targetStatus?: "DRAFT" | "PUBLISHED") => {
 		if (!title.trim()) {
-			toast.error("يرجى إدخال عنوان الصفحة");
-			setStep(1);
+			toast.error("يرجى إدخال اسم الصفحة");
 			return;
 		}
 		const finalStatus = targetStatus ?? status;
@@ -547,8 +557,8 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 				parsedContent = content;
 			}
 
-			// تشفير الوسوم الإضافية داخل الملخص لضمان بقائها ومطابقة الثيم الموحد للمنصة
-			let finalSummary = summary.trim();
+			// نحتفظ في الملخص بوسوم النظام فقط؛ وصف المحتوى أصبح داخل جسم الصفحة.
+			let finalSummary = "";
 			if (code.trim()) {
 				finalSummary += `\n[code:${code.trim()}]`;
 			}
@@ -602,6 +612,11 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 		} finally {
 			setIsSaving(false);
 		}
+	};
+
+	const handlePageContentChange = (nextContent: string) => {
+		setContent(nextContent);
+		setTitle(readPages(nextContent)[0]?.title.trim() ?? "");
 	};
 
 	return (
@@ -792,7 +807,7 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 								className="flex flex-col flex-1 min-h-0 overflow-hidden"
 							>
 								<div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-									{/* السطر الأول: المعرف (يمين) + زر الأيقونة واللون (وسط) + عنوان الصفحة (يسار) */}
+									{/* بيانات التصنيف والمعرف والأيقونة */}
 									<div className="space-y-1.5">
 										<div className="flex items-center gap-2.5 w-full">
 											{/* المعرف يميناً */}
@@ -814,17 +829,17 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 												aria-hidden="true"
 											/>
 
-											{/* عنوان الصفحة يساراً */}
+											{/* تسمية اسم الصفحة يساراً */}
 											<div className="flex-1 min-w-0">
 												<FieldLabel
 													required
-													info="عنوان الصفحة التدريبية أو المستند"
+													info="اسم الصفحة أو العنوان الرئيسي"
 												>
 													<Label
 														htmlFor="page-title"
 														className="text-xs font-semibold"
 													>
-														عنوان الصفحة
+														اسم الصفحة
 													</Label>
 												</FieldLabel>
 											</div>
@@ -943,13 +958,17 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 												</Popover>
 											</div>
 
-											{/* حقل عنوان الصفحة */}
+											{/* حقل اسم الصفحة */}
 											<div className="flex-1 min-w-0">
 												<Input
 													id="page-title"
 													value={title}
-													onChange={(e) => setTitle(e.target.value)}
-													placeholder="مثال: دليل سياسات العمل والإجراءات التنفيذية"
+													onChange={(e) => {
+														const nextTitle = e.target.value;
+														setTitle(nextTitle);
+														setContent((prev) => contentWithPageTitle(prev, nextTitle));
+													}}
+													placeholder="مثال: دليل السياسات والإجراءات"
 													className="w-full h-10 text-xs text-right font-medium"
 													required
 													autoFocus
@@ -957,28 +976,6 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 											</div>
 										</div>
 									</div>
-
-									{/* السطر الثاني: وصف وموجز الصفحة */}
-									<Field className="space-y-1.5">
-										<FieldLabel info="نبذة تعريفية شاملة عن أهداف ومحتوى الصفحة">
-											<Label
-												htmlFor="page-summary"
-												className="text-xs font-semibold"
-											>
-												وصف وموجز الصفحة
-											</Label>
-										</FieldLabel>
-										<div className="rounded-lg border border-border/80 bg-background overflow-hidden focus-within:ring-1 focus-within:ring-primary">
-											<Textarea
-												id="page-summary"
-												value={summary}
-												onChange={(e) => setSummary(e.target.value)}
-												placeholder="أضف وصفاً شاملاً أو نبذة لمحتوى الصفحة..."
-												rows={3}
-												className="w-full text-xs text-right resize-none border-0 focus-visible:ring-0 p-3 shadow-none bg-transparent"
-											/>
-										</div>
-									</Field>
 
 									{/* السطر الثالث: محرر الملاحظات والأفكار التفاعلي الموحد (RichNotesEditor) */}
 									<div className="mt-2">
@@ -1341,11 +1338,7 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 										<Button
 											type="submit"
 											size="sm"
-											disabled={!title.trim()}
-											className={cn(
-												"gap-1.5 font-semibold transition-all shadow-xs cursor-pointer",
-												!title.trim() && "opacity-50 cursor-not-allowed",
-											)}
+											className="gap-1.5 font-semibold transition-all shadow-xs cursor-pointer"
 										>
 											<span>التالي: إضافة وبناء المحتوى ←</span>
 										</Button>
@@ -1355,106 +1348,31 @@ export function PageDialog({ open, onClose, page, onSave }: PageDialogProps) {
 						) : (
 							/* ===== الخطوة 2: محرر الصفحة والمعاينة الحية بعرض الشاشة الكامل ===== */
 							<div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-background">
-								<div className="flex flex-1 min-h-0 w-full divide-x divide-x-reverse divide-border overflow-hidden">
+								<div className="flex flex-1 min-h-0 w-full overflow-hidden">
 									{/* 2.أ اليمين: محرر الصفحة المتطابق مع محررات الدورات */}
 									<div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
-										{/* مساحة كتابة العنوان + كتل المحرر */}
-										<div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F7F8FB] dark:bg-muted/10">
-											<div className="mx-auto w-full max-w-[1240px] rounded-xl border border-border bg-card p-6 sm:p-8 shadow-xs">
-												{/* عنوان الصفحة التحريري */}
-												<div className="mb-4 border-b border-border/70 pb-3">
-													<input
-														value={title}
-														onChange={(e) => setTitle(e.target.value)}
-														placeholder="عنوان الصفحة التعليمية..."
-														className="w-full bg-transparent text-xl font-bold text-foreground outline-none placeholder:text-muted-foreground/60 sm:text-2xl"
-													/>
-												</div>
-
-												{/* كتل محرر الصفحة المعتمد بالدورات مع إمكانية إضافة صفحات متعددة والكتل الغنية */}
-												<CoursePageBlocksField
-													value={content}
-													onChange={setContent}
-													emitEmptyWhenBlank={false}
-													minEditorHeightClassName="min-h-[480px]"
-													className="rounded-lg border border-border/80 bg-background"
-												/>
-											</div>
+										<div className="flex-1 overflow-y-auto bg-white dark:bg-card px-4 py-3 sm:px-6">
+											<CoursePageBlocksField
+												value={content}
+												showPageTitle
+												bodyPlaceholder="اكتب ملخص مصغر هنا..."
+												onActivePageChange={setActivePreviewPageId}
+												onChange={handlePageContentChange}
+												emitEmptyWhenBlank={false}
+												minEditorHeightClassName="min-h-[480px]"
+												className="min-h-full"
+											/>
 										</div>
 									</div>
 
 									{/* 2.ب الشمال: المعاينة اللايف المباشرة لمظهر الصفحة لدى المتدربين */}
-									<div className="flex w-[440px] xl:w-[500px] 2xl:w-[540px] shrink-0 flex-col overflow-hidden border-r border-border bg-muted/15">
-										{/* جسم المعاينة التفاعلي */}
-										<div className="flex-1 overflow-y-auto p-4 sm:p-5">
-											<div className="mx-auto w-full transition-all duration-200 rounded-xl border border-border bg-card shadow-sm p-4 sm:p-6 text-right">
-												{/* بادجات الترويسة في المعاينة */}
-												<div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border/60 pb-3 mb-3">
-													<div className="flex items-center gap-1.5 flex-wrap">
-														<span className="rounded-md bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
-															{category || "عام وتوجيهي"}
-														</span>
-														{academicStage && (
-															<span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-																<IconSchool className="size-3" />
-																<span>{academicStage}</span>
-															</span>
-														)}
-														{locationMode && (
-															<span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-																<IconMapPin className="size-3" />
-																<span>
-																	{locationMode === "ONLINE"
-																		? "أونلاين"
-																		: locationMode === "IN_PERSON"
-																			? "حضوري"
-																			: "مدمج"}
-																</span>
-															</span>
-														)}
-													</div>
-
-													{code && (
-														<span className="font-mono text-xs text-muted-foreground">
-															{code}
-														</span>
-													)}
-												</div>
-
-												{/* أيقونة وعنوان الصفحة في المعاينة */}
-												<div className="flex items-center gap-3 mb-2.5">
-													<div
-														className={cn(
-															"size-10 rounded-xl border flex items-center justify-center shrink-0 shadow-2xs",
-															currentColorConfig.bg,
-														)}
-													>
-														<ActiveIcon className="size-5" />
-													</div>
-													<h2 className="text-base font-bold text-foreground leading-snug sm:text-lg">
-														{title.trim() || "عنوان الصفحة التدريبية"}
-													</h2>
-												</div>
-
-												{/* النبذة في المعاينة */}
-												{summary.trim() && (
-													<div className="mb-4 rounded-lg border-r-3 border-r-primary bg-primary/[0.04] p-3 text-[11px] leading-relaxed text-muted-foreground">
-														{summary}
-													</div>
-												)}
-
-												{/* الملاحظات في المعاينة إن وجدت */}
-												{notes.trim() && (
-													<div className="mb-4 rounded-lg border border-amber-200/60 bg-amber-50/50 dark:border-amber-900/40 dark:bg-amber-950/20 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
-														<span className="font-semibold block mb-0.5">ملاحظات:</span>
-														<p className="leading-relaxed whitespace-pre-wrap">{notes}</p>
-													</div>
-												)}
-
-												{/* محتوى الصفحة بالكتل الحية */}
-												<div className="min-h-[260px]">
-													<CoursePageContent content={content} />
-												</div>
+									<div className="flex w-[440px] xl:w-[500px] 2xl:w-[540px] shrink-0 flex-col overflow-hidden bg-white dark:bg-card border-r border-border">
+										<div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6">
+											<div className="mx-auto w-full text-right">
+												<CoursePageContent
+													content={content}
+													preferredPageId={activePreviewPageId}
+												/>
 											</div>
 										</div>
 									</div>

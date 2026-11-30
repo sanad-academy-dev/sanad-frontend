@@ -14,10 +14,7 @@ import {
 	IconChevronDown,
 	IconCopy,
 	IconDots,
-	IconEye,
-	IconFileCheck,
 	IconFileDescription,
-	IconFileDiff,
 	IconFileText,
 	IconFocusCentered,
 	IconGripVertical,
@@ -28,7 +25,6 @@ import {
 	IconSparkles,
 	IconStack2,
 	IconTrash,
-	IconVideoPlus,
 	IconX,
 } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -41,9 +37,6 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
-	DropdownMenuSub,
-	DropdownMenuSubContent,
-	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -64,17 +57,14 @@ import {
 	LessonSuppliesPanel,
 	type LessonSupplyItem,
 } from "@/features/services/training/components/lesson-supplies-sheet";
-import {
-	type TrainerMember,
-	TrainersCell,
-} from "@/features/services/training/components/trainers-cell";
+import type { TrainerMember } from "@/features/services/training/components/trainers-cell";
 import { LESSON_TYPE_ICONS } from "@/features/services/training/data/training";
 import { useCourseContent } from "@/features/services/training/hooks/use-course-content";
 import { useCourse } from "@/features/services/training/hooks/use-courses";
 import { useReorderContents } from "@/features/services/training/hooks/use-reorder-contents";
 import { useReorderLessons } from "@/features/services/training/hooks/use-reorder-lessons";
 import { resolveCover } from "@/features/services/training/utils/cover";
-import { lessonToPayload } from "@/features/services/training/utils/lesson";
+import { extractCleanTitle, lessonToPayload } from "@/features/services/training/utils/lesson";
 import { buildLessonContents } from "@/features/services/training/utils/lesson-contents";
 import {
 	clearLessonDraft,
@@ -91,16 +81,23 @@ import { cn } from "@/lib/utils";
 const UNIT_NAME_MAX = 60;
 
 // ثوابت وحدود تغيير أحجام الأعمدة الثلاثة بالماوس
-const DEFAULT_RIGHT_WIDTH = 320;
-const DEFAULT_LEFT_WIDTH = 380;
 const MIN_RIGHT_WIDTH = 220;
-const MAX_RIGHT_WIDTH = 520;
-const MIN_LEFT_WIDTH = 250;
-const MAX_LEFT_WIDTH = 650;
-const MIN_MIDDLE_WIDTH = 340;
+const MAX_RIGHT_WIDTH = 720;
+const MIN_LEFT_WIDTH = 220;
+const MAX_LEFT_WIDTH = 720;
+const DEFAULT_MIDDLE_RATIO = 0.4;
+const MIN_MIDDLE_RATIO = 0.4;
+const MAX_MIDDLE_RATIO = 0.5;
 
-const STORAGE_KEY_RIGHT = "course_builder_right_width";
-const STORAGE_KEY_LEFT = "course_builder_left_width";
+const STORAGE_KEY_RIGHT = "course_builder_right_width_v4";
+const STORAGE_KEY_LEFT = "course_builder_left_width_v4";
+
+function getDefaultSideWidth(min: number, max: number) {
+	const viewportWidth = typeof window === "undefined" ? 1440 : window.innerWidth;
+	const modalWidth = Math.min(viewportWidth * 0.98, 1720);
+	const width = Math.round((modalWidth * (1 - DEFAULT_MIDDLE_RATIO)) / 2);
+	return Math.max(min, Math.min(max, width));
+}
 
 // النتائج المترتبة على الحذف — تختلف بين الوحدة والدرس
 const UNIT_CONSEQUENCES = [
@@ -128,7 +125,62 @@ const ADD_CONTENT_TYPE_OPTIONS: { type: LessonType; label: string }[] = [
 	{ type: "DOCUMENT", label: "مستند" },
 	{ type: "AUDIO", label: "ملف صوتي" },
 	{ type: "QUIZ", label: "تقييم واختبار" },
+	{ type: "SURVEY", label: "استبيان" },
+	{ type: "TEXT", label: "نص" },
 ];
+
+function LessonTypePicker({
+	onSelect,
+	selectedType,
+}: {
+	onSelect: (type: LessonType) => void;
+	selectedType?: LessonType;
+}) {
+	const [selectedKey, setSelectedKey] = useState<LessonType | null>(selectedType ?? null);
+
+	return (
+		<div
+			className="w-full space-y-3"
+			dir="rtl"
+		>
+			<div className="flex items-center gap-1.5 text-[11px] font-medium text-[#08090A] dark:text-foreground">
+				<span>نوع المحتوى</span>
+				<IconInfoCircle className="size-2.5 text-[#9B9B9D] dark:text-muted-foreground" />
+			</div>
+			<div
+				role="tablist"
+				aria-label="نوع المحتوى"
+				className="flex w-full flex-wrap items-center gap-1"
+			>
+				{ADD_CONTENT_TYPE_OPTIONS.map(({ type, label }) => {
+					const TypeIcon = LESSON_TYPE_ICONS[type];
+					const isSelected = (selectedType ?? selectedKey) === type;
+					return (
+						<button
+							key={type}
+							type="button"
+							role="tab"
+							aria-selected={isSelected}
+							onClick={() => {
+								setSelectedKey(type);
+								onSelect(type);
+							}}
+							className={cn(
+								"flex h-[34px] min-w-fit flex-1 items-center justify-center gap-1 rounded-[4px] border bg-white dark:bg-card px-1.5 text-[10px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/40",
+								isSelected
+									? "border-primary bg-primary/8 dark:bg-primary/15 text-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.2)]"
+									: "border-[#E5E5E5] dark:border-border text-[#08090A] dark:text-foreground hover:bg-[#FAFAFA] dark:hover:bg-muted",
+							)}
+						>
+							<TypeIcon className="size-3.5 shrink-0" />
+							<span className="whitespace-nowrap">{label}</span>
+						</button>
+					);
+				})}
+			</div>
+		</div>
+	);
+}
 
 // يحوّل ساعة/دقيقة/ثانية إلى ثوانٍ، ويعيد null إذا كانت المدة صفرًا
 function toDurationSeconds(
@@ -167,89 +219,75 @@ function ResizeHandle({
 				className={cn(
 					"h-full w-[1.5px] transition-all",
 					isDragging
-						? "w-[2.5px] bg-[#6366F1]"
-						: "bg-[#E5E5E5] group-hover:w-[2px] group-hover:bg-[#6366F1]/80",
+						? "w-[2.5px] bg-primary"
+						: "bg-[#E5E5E5] dark:bg-border group-hover:w-[2px] group-hover:bg-primary/80",
 				)}
 			/>
 			{/* مقبض السهم الموف القابل للسحب بالماوس */}
 			<div
 				className={cn(
-					"pointer-events-none absolute flex h-7 w-4 items-center justify-center rounded-[4px] border border-[#4F46E5] bg-[#6366F1] text-white shadow-[0_2px_6px_rgba(99,102,241,0.35)] transition-all duration-150",
+					"pointer-events-none absolute flex h-7 w-4 items-center justify-center rounded-[4px] border border-primary bg-primary text-primary-foreground shadow-sm transition-all duration-150",
 					isDragging
-						? "opacity-100 scale-110 bg-[#4F46E5] shadow-[0_2px_10px_rgba(79,70,229,0.5)]"
+						? "opacity-100 scale-110 shadow-md"
 						: "opacity-85 group-hover:opacity-100 group-hover:scale-105",
 				)}
 			>
-				<IconArrowsHorizontal className="size-3 text-white stroke-[2.2]" />
+				<IconArrowsHorizontal className="size-3 text-primary-foreground stroke-[2.2]" />
 			</div>
 		</div>
 	);
 }
 
-// قائمة النقاط الثلاث بنمط التصميم
+// قائمة النقاط الثلاث بنمط التصميم الموحد للوحدات والدروس
 function RowMenu({
 	label,
 	onAddLesson,
-	onAddContent,
 	onEdit,
 	onDuplicate,
 	onDelete,
 }: {
 	label: string;
 	onAddLesson?: () => void;
-	onAddContent?: (type: LessonType) => void;
 	onEdit?: () => void;
 	onDuplicate?: () => void;
 	onDelete: () => void;
 }) {
+	const suppressCloseFocusRef = useRef(false);
+
 	return (
 		<DropdownMenu dir="rtl">
 			<DropdownMenuTrigger
 				aria-label={label}
-				className="flex h-[15px] w-6 shrink-0 items-center justify-center rounded-[4px] border-[0.75px] border-[#E5E5E5] text-[#161616] cursor-pointer hover:border-primary/60 transition-colors"
+				className="flex h-[15px] w-6 shrink-0 items-center justify-center rounded-[4px] border-[0.75px] border-[#E5E5E5] dark:border-border text-[#161616] dark:text-foreground cursor-pointer hover:border-primary/60 dark:hover:border-primary/60 transition-colors"
 			>
 				<IconDots className="size-3" />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
 				align="start"
-				className="flex w-[177px] flex-col gap-1.5 rounded-[4px] border border-[#E5E5E5] bg-white px-1.5 py-3 shadow-[0px_4px_12px_rgba(0,0,0,0.12)] ring-0"
+				onCloseAutoFocus={(event) => {
+					if (suppressCloseFocusRef.current) {
+						event.preventDefault();
+						suppressCloseFocusRef.current = false;
+					}
+				}}
+				className="flex w-[177px] flex-col gap-1.5 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-1.5 py-3 shadow-[0px_4px_12px_rgba(0,0,0,0.12)] ring-0"
 			>
 				{onAddLesson && (
 					<DropdownMenuItem
 						onSelect={onAddLesson}
-						className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] focus:bg-[#F2F2F2] cursor-pointer"
+						className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] dark:text-foreground focus:bg-[#F2F2F2] dark:focus:bg-muted cursor-pointer"
 					>
 						<IconPlus className="size-4 text-primary" />
 						إضافة درس جديد
 					</DropdownMenuItem>
 				)}
-				{onAddContent && (
-					<DropdownMenuSub>
-						<DropdownMenuSubTrigger className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] focus:bg-[#F2F2F2] cursor-pointer">
-							<IconPlus className="size-4 text-primary" />
-							<span>إضافة محتوى للدرس</span>
-						</DropdownMenuSubTrigger>
-						<DropdownMenuSubContent className="flex w-[160px] flex-col gap-1 rounded-[4px] border border-[#E5E5E5] bg-white p-1.5 shadow-[0px_4px_12px_rgba(0,0,0,0.12)]">
-							{ADD_CONTENT_TYPE_OPTIONS.map((opt) => {
-								const TypeIcon = LESSON_TYPE_ICONS[opt.type];
-								return (
-									<DropdownMenuItem
-										key={opt.type}
-										onSelect={() => onAddContent(opt.type)}
-										className="h-[28px] gap-2 rounded-[4px] px-2 text-[11px] font-medium text-[#08090A] focus:bg-[#F2F2F2] cursor-pointer"
-									>
-										<TypeIcon className="size-3.5 text-primary" />
-										<span>{opt.label}</span>
-									</DropdownMenuItem>
-								);
-							})}
-						</DropdownMenuSubContent>
-					</DropdownMenuSub>
-				)}
 				{onEdit && (
 					<DropdownMenuItem
-						onSelect={onEdit}
-						className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] focus:bg-[#F2F2F2] cursor-pointer"
+						onSelect={() => {
+							suppressCloseFocusRef.current = true;
+							window.requestAnimationFrame(() => onEdit());
+						}}
+						className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] dark:text-foreground focus:bg-[#F2F2F2] dark:focus:bg-muted cursor-pointer"
 					>
 						<IconPencil className="size-4" />
 						تعديل
@@ -258,7 +296,7 @@ function RowMenu({
 				{onDuplicate && (
 					<DropdownMenuItem
 						onSelect={onDuplicate}
-						className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] focus:bg-[#EBEBEB] cursor-pointer"
+						className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] dark:text-foreground focus:bg-[#EBEBEB] dark:focus:bg-muted cursor-pointer"
 					>
 						<IconCopy className="size-[15px]" />
 						استنساخ
@@ -267,7 +305,7 @@ function RowMenu({
 				<DropdownMenuItem
 					variant="destructive"
 					onSelect={onDelete}
-					className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#DC2626] focus:bg-[#EBEBEB] focus:text-[#DC2626] [&_svg]:text-[#EF4444] cursor-pointer"
+					className="h-[29px] gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#DC2626] focus:bg-rose-50 dark:focus:bg-rose-950/40 focus:text-[#DC2626] [&_svg]:text-[#EF4444] cursor-pointer"
 				>
 					<IconTrash className="size-4" />
 					حذف
@@ -373,11 +411,11 @@ function DraggableLessonRow({
 	activeContentId,
 	drag,
 	onEdit,
+	onRename,
 	onSelectContent,
 	onDelete,
 	onDuplicate,
 	onDeleteContent,
-	onAddContent,
 	onOpenSupplies,
 	suppliesCount = 0,
 }: {
@@ -388,23 +426,44 @@ function DraggableLessonRow({
 	activeContentId?: string | null;
 	drag: DragHandlers;
 	onEdit: () => void;
+	onRename: (title: string) => void;
 	onSelectContent: (contentId: string) => void;
 	onDelete: () => void;
 	onDuplicate?: () => void;
 	onDeleteContent: (content: LessonContentItem) => void;
-	onAddContent?: (type: LessonType) => void;
 	onOpenSupplies?: () => void;
 	suppliesCount?: number;
 }) {
 	const TypeIcon = LESSON_TYPE_ICONS[lesson.type];
 	const contents = lesson.contents ?? [];
-	const [expanded, setExpanded] = useState(false);
+	const [expanded, setExpanded] = useState(() => isActive);
+	const [editingTitle, setEditingTitle] = useState(false);
+	const [title, setTitle] = useState(lesson.title);
+
+	useEffect(() => setTitle(lesson.title), [lesson.title]);
+
+	const commitRename = () => {
+		setEditingTitle(false);
+		if (title.trim() && title !== lesson.title) onRename(title.trim());
+		else setTitle(lesson.title);
+	};
+
+	const hasMatchingContent = Boolean(
+		activeContentId && contents.some((c) => c.id === activeContentId),
+	);
+	const prevIsActiveRef = useRef(isActive);
+	const prevHasMatchingContentRef = useRef(hasMatchingContent);
 
 	useEffect(() => {
-		if (isActive || (activeContentId && contents.some((c) => c.id === activeContentId))) {
+		if (
+			(isActive && !prevIsActiveRef.current) ||
+			(hasMatchingContent && !prevHasMatchingContentRef.current)
+		) {
 			setExpanded(true);
 		}
-	}, [isActive, activeContentId, contents]);
+		prevIsActiveRef.current = isActive;
+		prevHasMatchingContentRef.current = hasMatchingContent;
+	}, [isActive, hasMatchingContent]);
 
 	const isThisLessonDragged = drag.draggedLesson?.lessonId === lesson.id;
 	const isLessonDragOverThis =
@@ -440,10 +499,12 @@ function DraggableLessonRow({
 					if (target.closest("button, input, textarea, a, [data-drag-handle]")) {
 						return;
 					}
-					if (contents.length > 0) {
+					if (isActive) {
 						setExpanded((prev) => !prev);
+					} else {
+						setExpanded(true);
+						onEdit();
 					}
-					onEdit();
 				}}
 				className={cn(
 					"group overflow-hidden rounded-[5px] border transition-all duration-150 cursor-pointer select-none",
@@ -458,7 +519,7 @@ function DraggableLessonRow({
 									: "border-[#E5E5E5] dark:border-border bg-white dark:bg-card hover:border-primary/50 hover:bg-[#F9FAFB] dark:hover:bg-muted/40 hover:shadow-xs",
 				)}
 			>
-				<div className="flex h-[37px] w-full items-center justify-between gap-2 px-2 text-right">
+				<div className="flex h-[32px] w-full items-center justify-between gap-2 rounded-[5px] bg-[#FAFAFA] dark:bg-muted/30 px-2 text-right">
 					<div className="flex min-w-0 flex-1 items-center gap-[6px]">
 						<div
 							data-drag-handle="true"
@@ -467,21 +528,77 @@ function DraggableLessonRow({
 						>
 							<IconGripVertical className="size-3 shrink-0" />
 						</div>
-						<span className="flex size-4.5 shrink-0 items-center justify-center rounded bg-[#F2F2F2] dark:bg-muted text-[10px] font-semibold text-[#6B6B67] tabular-nums">
+						<span className="flex size-4.5 shrink-0 items-center justify-center rounded bg-[#F2F2F2] dark:bg-muted text-[10px] font-semibold text-[#6B6B67] dark:text-muted-foreground tabular-nums">
 							{index + 1}
 						</span>
 						<TypeIcon className="size-4.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
-						<span className="truncate text-xs font-semibold leading-[14px] text-[#08090A] dark:text-foreground group-hover:text-primary transition-colors">
-							{lesson.title}
-						</span>
-						{contents.length > 1 && (
-							<span className="shrink-0 rounded bg-primary/10 px-1 py-0.5 text-[8.5px] font-semibold text-primary">
-								{contents.length} محتويات
-							</span>
+						{editingTitle ? (
+							<>
+								<Input
+									autoFocus
+									value={title}
+									maxLength={UNIT_NAME_MAX}
+									onChange={(event) => setTitle(event.target.value)}
+									onClick={(event) => event.stopPropagation()}
+									onBlur={commitRename}
+									onKeyDown={(event) => {
+										if (event.key === "Enter") commitRename();
+										if (event.key === "Escape") {
+											setTitle(lesson.title);
+											setEditingTitle(false);
+										}
+									}}
+									aria-label="اسم الدرس"
+									className="h-[24px] min-w-0 flex-1 rounded-[4px] bg-white dark:bg-card px-2 text-[11px] font-medium"
+								/>
+								<button
+									type="button"
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={(e) => {
+										e.stopPropagation();
+										commitRename();
+									}}
+									aria-label="حفظ اسم الدرس"
+									className="flex size-5 shrink-0 items-center justify-center rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+								>
+									<IconCheck className="size-3.5" />
+								</button>
+								<button
+									type="button"
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={(e) => {
+										e.stopPropagation();
+										setTitle(lesson.title);
+										setEditingTitle(false);
+									}}
+									aria-label="إلغاء تعديل اسم الدرس"
+									className="flex size-5 shrink-0 items-center justify-center rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+								>
+									<IconX className="size-3.5" />
+								</button>
+							</>
+						) : (
+							<>
+								<span className="truncate text-[11px] font-semibold leading-[14px] text-[#08090A] dark:text-foreground group-hover:text-primary transition-colors">
+									{lesson.title}
+								</span>
+								<button
+									type="button"
+									onClick={(e) => {
+										e.stopPropagation();
+										setEditingTitle(true);
+									}}
+									aria-label="تعديل اسم الدرس"
+									title="تعديل اسم الدرس"
+									className="shrink-0 text-[#9B9B9D] hover:text-primary cursor-pointer transition-colors"
+								>
+									<IconPencil className="size-[14px]" />
+								</button>
+							</>
 						)}
 						{(hasEditLessonDraft(lesson.id) ||
 							contents.some((c) => hasEditLessonDraft(lesson.id, c.id))) && (
-							<span className="shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[8px] font-semibold text-amber-700">
+							<span className="shrink-0 rounded bg-amber-100 dark:bg-amber-950/50 px-1 py-0.5 text-[8px] font-semibold text-amber-700 dark:text-amber-300">
 								مسودة تعديل
 							</span>
 						)}
@@ -489,119 +606,87 @@ function DraggableLessonRow({
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: stop propagation for action buttons */}
 					{/* biome-ignore lint/a11y/useKeyWithClickEvents: stop propagation for action buttons */}
 					<div
-						className="flex shrink-0 items-center gap-1.5"
+						className="flex shrink-0 items-center gap-1"
 						onClick={(e) => e.stopPropagation()}
 					>
-						{onDuplicate && (
-							<button
-								type="button"
-								onClick={(e) => {
-									e.stopPropagation();
-									onDuplicate();
-								}}
-								title="استنساخ الدرس"
-								className="h-[22px] rounded border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-2 text-[10px] font-medium text-[#08090A] dark:text-foreground hover:bg-[#FAFAFA] dark:hover:bg-muted transition-colors cursor-pointer"
-							>
-								استنساخ
-							</button>
-						)}
+						<RowMenu
+							label="خيارات الدرس"
+							onEdit={() => setEditingTitle(true)}
+							onDuplicate={onDuplicate}
+							onDelete={onDelete}
+						/>
 						<button
 							type="button"
 							onClick={(e) => {
 								e.stopPropagation();
-								onDelete();
+								setExpanded((value) => !value);
 							}}
-							title="حذف الدرس"
-							className="flex size-6 items-center justify-center rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+							aria-label={expanded ? "طي الدرس" : "توسيع الدرس"}
+							title={expanded ? "طي الدرس" : "توسيع الدرس"}
+							className="rounded p-1 text-[#828283] hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
 						>
-							<IconTrash className="size-3.5" />
+							<IconChevronDown
+								className={cn(
+									"size-3.5 transition-transform duration-200",
+									!expanded && "rotate-90",
+								)}
+							/>
 						</button>
-						{contents.length > 0 && (
-							<button
-								type="button"
-								onClick={(e) => {
-									e.stopPropagation();
-									setExpanded((value) => !value);
-								}}
-								aria-label={expanded ? "طي مواد الدرس" : "عرض مواد الدرس"}
-								className="rounded p-1 text-[#828283] hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
-							>
-								<IconChevronDown
-									className={cn(
-										"size-3.5 transition-transform duration-200",
-										!expanded && "rotate-90",
-									)}
-								/>
-							</button>
-						)}
 					</div>
 				</div>
 
-				{expanded && (contents.length > 0 || onAddContent) && (
-					<div className="flex flex-col gap-1.5 border-t border-[#F0F0F0] dark:border-border/60 bg-[#FAFAFA]/80 dark:bg-muted/20 p-2">
-						{contents.map((content, contentIndex) => (
-							<DraggableLessonContent
-								key={content.id}
-								content={content}
-								lessonId={lesson.id}
-								unitId={unit.id}
-								index={contentIndex}
-								drag={drag}
-								isActive={activeContentId === content.id}
-								onSelect={() => onSelectContent(content.id)}
-								onDelete={() => onDeleteContent(content)}
-							/>
-						))}
-						{onAddContent && (
-							<div className="pt-0.5">
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									onClick={(e) => {
-										e.stopPropagation();
-										onAddContent("PAGE");
-									}}
-									className="w-full h-[28px] border border-dashed border-[#DCDCF0] bg-white hover:bg-primary/5 hover:border-primary/50 text-primary text-[11px] font-medium gap-1.5 rounded-[4px] cursor-pointer transition-colors"
-								>
-									<IconPlus className="size-3.5" />
-									<span>إضافة محتوى إضافي للدرس</span>
-								</Button>
+				{expanded && (
+					<>
+						{contents.length > 0 && (
+							<div className="flex flex-col gap-1.5 border-t border-[#F0F0F0] dark:border-border/60 bg-[#FAFAFA]/80 dark:bg-muted/20 p-2">
+								{contents.slice(0, 1).map((content, contentIndex) => (
+									<DraggableLessonContent
+										key={content.id}
+										content={content}
+										lessonId={lesson.id}
+										unitId={unit.id}
+										index={contentIndex}
+										drag={drag}
+										isActive={activeContentId === content.id}
+										onSelect={() => onSelectContent(content.id)}
+										onDelete={() => onDeleteContent(content)}
+									/>
+								))}
 							</div>
 						)}
-					</div>
-				)}
-				{/* شريط إعدادات المستلزمات لهذا الدرس — يفتح لوحة إعداد مواد الخدمة والمخزون */}
-				<div className="px-2 pb-2 pt-1 border-t border-[#F0F0F0]/60 dark:border-border/40">
-					<div className="flex items-center justify-between gap-2 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-[#F9FAFB] dark:bg-muted/30 p-2">
-						<div className="flex items-center gap-2 min-w-0">
-							<div className="flex size-6 shrink-0 items-center justify-center rounded border border-[#E5E5E5] dark:border-border bg-white dark:bg-card text-muted-foreground">
-								<IconFileDescription className="size-3.5" />
-							</div>
-							<div className="flex flex-col text-right min-w-0">
-								<span className="text-[11px] font-semibold text-[#08090A] dark:text-foreground">
-									إعدادات المستلزمات
+						{/* شريط إعدادات المستلزمات لهذا الدرس — يُفتح بالضغط في أي مكان عليه ويختفي عند طي الدرس */}
+						<div className="px-2 pb-2 pt-1 border-t border-[#F0F0F0]/60 dark:border-border/40">
+							<button
+								type="button"
+								onClick={(e) => {
+									e.stopPropagation();
+									onOpenSupplies?.();
+								}}
+								aria-label="إعداد المستلزمات"
+								className="flex w-full items-center justify-between gap-2 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-[#F9FAFB] dark:bg-muted/30 p-2 text-right cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition-colors"
+							>
+								<div className="flex items-center gap-2 min-w-0">
+									<div className="flex size-6 shrink-0 items-center justify-center rounded border border-[#E5E5E5] dark:border-border bg-white dark:bg-card text-muted-foreground">
+										<IconFileDescription className="size-3.5" />
+									</div>
+									<div className="flex flex-col text-right min-w-0">
+										<span className="text-[11px] font-semibold text-[#08090A] dark:text-foreground">
+											إعدادات المستلزمات
+										</span>
+										<span className="truncate text-[9.5px] text-muted-foreground leading-tight">
+											{suppliesCount > 0
+												? `${suppliesCount} ${suppliesCount === 1 ? "مستلزم محدد" : "مستلزمات محددة"}`
+												: "حدد المستلزمات المطلوبة لهذا الدرس، لخصمها تلقائيًا من المخزون عند تنفيذ الدرس."}
+										</span>
+									</div>
+								</div>
+								<span className="flex size-6 shrink-0 items-center justify-center rounded border border-[#E5E5E5] dark:border-border bg-white dark:bg-card text-muted-foreground">
+									<IconPlus className="size-3" />
 								</span>
-								<span className="truncate text-[9.5px] text-muted-foreground leading-tight">
-									{suppliesCount > 0
-										? `${suppliesCount} ${suppliesCount === 1 ? "مستلزم محدد" : "مستلزمات محددة"}`
-										: "حدد المستلزمات المطلوبة لهذا الدرس، لخصمها تلقائيًا من المخزون عند تنفيذ الدرس."}
-								</span>
-							</div>
+							</button>
 						</div>
-						<button
-							type="button"
-							onClick={(e) => {
-								e.stopPropagation();
-								onOpenSupplies?.();
-							}}
-							aria-label="إعداد المستلزمات"
-							className="flex size-6 shrink-0 items-center justify-center rounded border border-[#E5E5E5] dark:border-border bg-white dark:bg-card text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors"
-						>
-							<IconPlus className="size-3" />
-						</button>
-					</div>
-				</div>
+					</>
+				)}
 			</div>
 		</li>
 	);
@@ -678,7 +763,7 @@ function DraggableLessonContent({
 				</div>
 				<Icon className="size-4 shrink-0 text-primary" />
 				<span className="truncate text-xs font-medium text-foreground group-hover/content:text-primary transition-colors">
-					{content.title || "محتوى بلا عنوان"}
+					محتوى الدرس
 				</span>
 			</div>
 
@@ -705,7 +790,7 @@ function DraggableLessonContent({
 	);
 }
 
-// فاصل زمني بين الدروس أو الوحدات المتعاقبة — مطابق لتصميم لوحة الخطط والزيارات
+// فاصل زمني بين الدروس أو الوحدات المتعاقبة — مطابق لتصميم الصورة بالدقة
 function IntervalDivider({
 	value,
 	unit,
@@ -725,70 +810,98 @@ function IntervalDivider({
 }) {
 	return (
 		<div
-			className={cn("flex items-center gap-2.5 my-1", className)}
+			className={cn("flex items-center gap-2.5 my-3 select-none", className)}
 			dir="rtl"
 		>
-			<span className="h-px flex-1 bg-[#E5E5E5] dark:bg-border" />
-			<div className="flex items-center gap-1.5 text-[11px] text-[#08090A] dark:text-foreground">
-				<span className="font-medium text-[#6B6B67] dark:text-muted-foreground">{label}</span>
-				<div title={title}>
-					<IconInfoCircle className="size-3.5 text-[#9B9B9D]" />
+			{/* الخط الأفقي الأيمن الممتد */}
+			<span className="h-px flex-1 bg-[#E5E7EB] dark:bg-border/60" />
+
+			{/* مجموعة عناصر التحكم في الفاصل الزمني */}
+			<div className="flex items-center gap-2 text-xs text-[#1F2937] dark:text-foreground shrink-0">
+				{/* عنوان الفاصل الزمني */}
+				<span className="font-medium text-[#374151] dark:text-foreground text-[13px] tracking-tight">
+					{label}
+				</span>
+
+				{/* أيقونة المعلومات التوضيحية */}
+				<div
+					title={title}
+					className="text-[#9CA3AF] hover:text-[#4B5563] dark:hover:text-foreground transition-colors cursor-help flex items-center"
+				>
+					<IconInfoCircle className="size-4 shrink-0 text-[#9CA3AF]" />
 				</div>
-				<div className="flex h-[26px] items-center gap-1 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-1.5 shadow-2xs">
+
+				{/* صندوق العداد الرقمي: أزرار الزيادة والنقصان والرقم بالوسط — dir=ltr لوضع + على اليسار و - على اليمين مطابقاً للتصميم */}
+				<div
+					dir="ltr"
+					className="flex h-8 !h-8 w-[88px] !w-[88px] shrink-0 items-center justify-between rounded-lg border border-[#E5E7EB] dark:border-border bg-white dark:bg-card px-1 shadow-2xs transition-colors hover:border-[#D1D5DB]"
+				>
 					<button
 						type="button"
 						onClick={() => onValueChange(value + 1)}
-						className="flex size-4 items-center justify-center text-[#828283] hover:text-foreground cursor-pointer transition-colors"
+						className="flex size-6 shrink-0 items-center justify-center rounded-md text-[#4B5563] dark:text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer transition-colors active:scale-95"
 						title="زيادة"
+						aria-label="زيادة الفاصل الزمني"
 					>
-						<IconPlus className="size-3" />
+						<IconPlus className="size-3.5" />
 					</button>
-					<span className="w-5 text-center text-[11px] tabular-nums font-semibold">
-						{value.toString().padStart(2, "0")}
-					</span>
+
+					<input
+						type="text"
+						inputMode="numeric"
+						pattern="[0-9]*"
+						value={value.toString().padStart(2, "0")}
+						onChange={(e) => {
+							const parsed = Number.parseInt(e.target.value.replace(/\D/g, ""), 10);
+							onValueChange(Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(99, parsed)));
+						}}
+						className="w-7 text-center text-xs font-semibold tabular-nums text-[#1F2937] dark:text-foreground bg-transparent border-0 outline-none p-0 cursor-text select-all"
+						aria-label="قيمة الفاصل الزمني"
+					/>
+
 					<button
 						type="button"
 						onClick={() => onValueChange(Math.max(0, value - 1))}
-						className="flex size-4 items-center justify-center text-[#828283] hover:text-foreground cursor-pointer transition-colors"
+						className="flex size-6 shrink-0 items-center justify-center rounded-md text-[#4B5563] dark:text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer transition-colors active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed"
 						title="إنقاص"
+						disabled={value <= 0}
+						aria-label="إنقاص الفاصل الزمني"
 					>
-						<IconMinus className="size-3" />
+						<IconMinus className="size-3.5" />
 					</button>
 				</div>
+
+				{/* القائمة المنسدلة للوحدة الزمنية — بنفس الطول والعرض والاستايل تماماً */}
 				<Select
-					value={unit}
-					onValueChange={(v) => onUnitChange(v as "DAY" | "WEEK" | "MONTH")}
+					value={unit === "MONTH" ? "WEEK" : unit}
+					onValueChange={(v) => onUnitChange(v as "DAY" | "WEEK")}
 					dir="rtl"
 				>
-					<SelectTrigger
-						size="sm"
-						className="h-[26px] min-h-[26px] py-0 pe-1.5 ps-2 text-[11px] rounded-[4px] border-[#E5E5E5] dark:border-border bg-white dark:bg-card text-[#08090A] dark:text-foreground gap-1 shadow-2xs font-normal [&_svg]:size-3"
-					>
+					<SelectTrigger className="!h-8 data-[size=default]:!h-8 !min-h-8 !max-h-8 !py-0 w-[88px] !w-[88px] shrink-0 rounded-lg border border-[#E5E7EB] dark:border-border bg-white dark:bg-card px-2.5 text-xs font-medium text-[#1F2937] dark:text-foreground shadow-2xs font-normal [&_svg]:size-3.5 cursor-pointer hover:border-[#D1D5DB] transition-colors">
 						<SelectValue />
 					</SelectTrigger>
-					<SelectContent dir="rtl">
+					<SelectContent
+						dir="rtl"
+						className="min-w-[88px] w-[88px] rounded-lg p-1 shadow-md border-[#E5E7EB] dark:border-border"
+					>
 						<SelectItem
 							value="DAY"
-							className="text-right text-xs"
+							className="text-right text-xs py-1.5 cursor-pointer font-medium"
 						>
 							يوم
 						</SelectItem>
 						<SelectItem
 							value="WEEK"
-							className="text-right text-xs"
+							className="text-right text-xs py-1.5 cursor-pointer font-medium"
 						>
 							أسبوع
-						</SelectItem>
-						<SelectItem
-							value="MONTH"
-							className="text-right text-xs"
-						>
-							شهر
 						</SelectItem>
 					</SelectContent>
 				</Select>
 			</div>
-			<span className="h-px flex-1 bg-[#E5E5E5] dark:bg-border" />
+
+			{/* الخط الأفقي الأيسر الممتد */}
+			<span className="h-px flex-1 bg-[#E5E7EB] dark:bg-border/60" />
 		</div>
 	);
 }
@@ -800,13 +913,16 @@ function UnitAccordion({
 	drag,
 	onDuplicate,
 	onRenameUnit,
+	onRenameLesson,
 	onRemoveLesson,
 	onAddLesson,
 	onEditLesson,
 	onSelectLessonContent,
 	onDeleteUnit,
 	onDeleteContent,
-	onAddLessonContent,
+	isAddingLesson,
+	activeDraftTitle,
+	onActiveDraftTitleChange,
 	activeEditorLessonId,
 	activeEditorContentId,
 	isSelected,
@@ -819,12 +935,14 @@ function UnitAccordion({
 	getLessonInterval,
 	onUpdateLessonInterval,
 	onDuplicateLesson,
+	onDuplicateActiveDraft,
 }: {
 	unit: UnitResponse;
 	courseName: string;
 	drag: DragHandlers;
 	onDuplicate: () => void;
 	onRenameUnit: (unitId: string, title: string) => void;
+	onRenameLesson: (lessonId: string, title: string) => void;
 	onRemoveLesson: (lesson: LessonResponse) => void;
 	onAddLesson: (unitId: string, unitTitle: string) => void;
 	onEditLesson: (lesson: LessonResponse, unitTitle: string, unitId: string) => void;
@@ -836,12 +954,9 @@ function UnitAccordion({
 	) => void;
 	onDeleteUnit: (unit: UnitResponse) => void;
 	onDeleteContent: (lesson: LessonResponse, content: LessonContentItem) => void;
-	onAddLessonContent: (
-		lesson: LessonResponse,
-		unitTitle: string,
-		unitId: string,
-		type: LessonType,
-	) => void;
+	isAddingLesson?: boolean;
+	activeDraftTitle?: string;
+	onActiveDraftTitleChange?: (title: string) => void;
 	activeEditorLessonId?: string | null;
 	activeEditorContentId?: string | null;
 	isSelected?: boolean;
@@ -860,12 +975,40 @@ function UnitAccordion({
 		unit: "DAY" | "WEEK" | "MONTH",
 	) => void;
 	onDuplicateLesson?: (lesson: LessonResponse) => void;
+	onDuplicateActiveDraft?: () => void;
 }) {
 	const [expanded, setExpanded] = useState(true);
 	const [editingName, setEditingName] = useState(false);
 	const [title, setTitle] = useState(unit.title);
+	const [editingDraftName, setEditingDraftName] = useState(false);
+	const [draftNameInput, setDraftNameInput] = useState(activeDraftTitle ?? "");
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const [deletingLesson, setDeletingLesson] = useState<LessonResponse | null>(null);
+
+	useEffect(() => {
+		setTitle(unit.title);
+	}, [unit.title]);
+
+	useEffect(() => {
+		if (!editingDraftName) {
+			setDraftNameInput(activeDraftTitle ?? "");
+		}
+	}, [activeDraftTitle, editingDraftName]);
+
+	const prevIsAddingRef = useRef(isAddingLesson);
+	useEffect(() => {
+		if (isAddingLesson && !prevIsAddingRef.current) {
+			setEditingDraftName(false);
+		}
+		prevIsAddingRef.current = isAddingLesson;
+	}, [isAddingLesson]);
+
+	const commitDraftRename = () => {
+		setEditingDraftName(false);
+		const next = draftNameInput.trim();
+		if (next) onActiveDraftTitleChange?.(next);
+		else setDraftNameInput(activeDraftTitle ?? "");
+	};
 
 	// تفعيل الفواصل الزمنية تلقائيًا إذا كانت الوحدة تحتوي على أكثر من درس واحد
 	const [intervalsEnabled, setIntervalsEnabled] = useState(() => unit.lessons.length > 1);
@@ -938,13 +1081,13 @@ function UnitAccordion({
 					onSelect?.();
 				}}
 				className={cn(
-					"flex h-[32px] items-center justify-between border-[0.75px] border-[#E5E5E5] dark:border-border bg-[#FAFAFA] dark:bg-muted/30 ps-2.5 pe-3 cursor-pointer select-none transition-colors",
+					"flex h-[32px] items-center justify-between gap-2 border-[0.75px] border-[#E5E5E5] dark:border-border bg-[#FAFAFA] dark:bg-muted/30 ps-2.5 pe-3 cursor-pointer select-none transition-colors",
 					"hover:bg-[#F3F4F6] hover:border-[#D1D5DB] dark:hover:bg-muted/60",
 					expanded ? "rounded-t-[5px]" : "rounded-[5px]",
 					isSelected && "bg-primary/[0.05] border-primary/40",
 				)}
 			>
-				<div className="flex min-w-0 items-center gap-1.5">
+				<div className="flex min-w-0 flex-1 items-center gap-1.5">
 					<button
 						type="button"
 						onClick={(e) => {
@@ -952,7 +1095,7 @@ function UnitAccordion({
 							setExpanded((v) => !v);
 						}}
 						aria-label={expanded ? "طي الوحدة" : "توسيع الوحدة"}
-						className="flex size-4 items-center justify-center text-[#9B9B9D] hover:text-foreground cursor-pointer transition-colors"
+						className="flex size-4 shrink-0 items-center justify-center text-[#9B9B9D] hover:text-foreground cursor-pointer transition-colors"
 					>
 						<IconChevronDown
 							className={cn(
@@ -968,31 +1111,59 @@ function UnitAccordion({
 						onDragStart={(e) => drag.onUnitDragStart(e, unit.id)}
 						onDragEnd={drag.onUnitDragEnd}
 						title="اسحبي لتغيير ترتيب الوحدة"
-						className="cursor-grab text-[#828283] hover:text-primary active:cursor-grabbing transition-colors p-0.5"
+						className="cursor-grab text-[#828283] hover:text-primary active:cursor-grabbing shrink-0 transition-colors p-0.5"
 					>
 						<IconGripVertical className="size-3 shrink-0" />
 					</div>
 
 					{editingName ? (
-						<Input
-							autoFocus
-							value={title}
-							maxLength={UNIT_NAME_MAX}
-							onChange={(e) => setTitle(e.target.value)}
-							onClick={(e) => e.stopPropagation()}
-							onBlur={commitRename}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") commitRename();
-								if (e.key === "Escape") {
+						<>
+							<Input
+								autoFocus
+								value={title}
+								maxLength={UNIT_NAME_MAX}
+								onChange={(e) => setTitle(e.target.value)}
+								onClick={(e) => e.stopPropagation()}
+								onBlur={commitRename}
+								onKeyDown={(e) => {
+									if (e.key === "Enter") commitRename();
+									if (e.key === "Escape") {
+										setTitle(unit.title);
+										setEditingName(false);
+									}
+								}}
+								aria-label="اسم الوحدة"
+								className="h-[24px] min-w-0 flex-1 rounded-[4px] bg-white dark:bg-card px-2 text-[11px] font-medium"
+							/>
+							<button
+								type="button"
+								onMouseDown={(e) => e.preventDefault()}
+								onClick={(e) => {
+									e.stopPropagation();
+									commitRename();
+								}}
+								aria-label="حفظ اسم الوحدة"
+								className="flex size-5 shrink-0 items-center justify-center rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+							>
+								<IconCheck className="size-3.5" />
+							</button>
+							<button
+								type="button"
+								onMouseDown={(e) => e.preventDefault()}
+								onClick={(e) => {
+									e.stopPropagation();
 									setTitle(unit.title);
 									setEditingName(false);
-								}
-							}}
-							className="h-[19px] w-[218px] rounded-[4px] px-2 text-[10px] font-light"
-						/>
+								}}
+								aria-label="إلغاء تعديل اسم الوحدة"
+								className="flex size-5 shrink-0 items-center justify-center rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+							>
+								<IconX className="size-3.5" />
+							</button>
+						</>
 					) : (
 						<>
-							<span className="truncate text-[11px] leading-[10px] text-[#08090A]">
+							<span className="truncate text-[11px] leading-[10px] font-semibold text-[#08090A] dark:text-foreground">
 								{unit.title}
 							</span>
 							<button
@@ -1002,7 +1173,8 @@ function UnitAccordion({
 									setEditingName(true);
 								}}
 								aria-label="تعديل اسم الوحدة"
-								className="text-[#9B9B9D]"
+								title="تعديل اسم الوحدة"
+								className="shrink-0 text-[#9B9B9D] hover:text-primary cursor-pointer transition-colors"
 							>
 								<IconPencil className="size-[15px]" />
 							</button>
@@ -1016,6 +1188,7 @@ function UnitAccordion({
 					<RowMenu
 						label="خيارات الوحدة"
 						onAddLesson={() => onAddLesson(unit.id, unit.title)}
+						onEdit={() => setEditingName(true)}
 						onDuplicate={onDuplicate}
 						onDelete={() => setConfirmingDelete(true)}
 					/>
@@ -1057,7 +1230,7 @@ function UnitAccordion({
 
 			{/* جسم الوحدة */}
 			{expanded && (
-				<div className="flex flex-col gap-2.5 rounded-b-[4px] border-[0.75px] border-t-0 border-[#E5E5E5] bg-white px-2 pt-2.5 pb-[4.5px]">
+				<div className="flex flex-col gap-2.5 rounded-b-[4px] border-[0.75px] border-t-0 border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-2 pt-2.5 pb-[4.5px]">
 					{/* شريط تنبيه تفعيل الفواصل الزمنية تلقائياً عند إضافة أكثر من درس */}
 					{unit.lessons.length > 1 && (
 						<div className="flex items-center justify-center rounded-[4px] border border-amber-200/90 bg-amber-50/90 py-1.5 px-3 text-center text-[11px] font-medium text-amber-800">
@@ -1107,15 +1280,13 @@ function UnitAccordion({
 											activeEditorLessonId === lesson.id ? activeEditorContentId : undefined
 										}
 										onEdit={() => onEditLesson(lesson, unit.title, unit.id)}
+										onRename={(title) => onRenameLesson(lesson.id, title)}
 										onDuplicate={() => onDuplicateLesson?.(lesson)}
 										onSelectContent={(contentId) =>
 											onSelectLessonContent(lesson, unit.title, unit.id, contentId)
 										}
 										onDelete={() => setDeletingLesson(lesson)}
 										onDeleteContent={(content) => onDeleteContent(lesson, content)}
-										onAddContent={(type) =>
-											onAddLessonContent(lesson, unit.title, unit.id, type)
-										}
 										onOpenSupplies={() => onOpenSupplies?.(lesson)}
 										suppliesCount={getLessonSuppliesCount?.(lesson.id) ?? 0}
 									/>
@@ -1146,6 +1317,99 @@ function UnitAccordion({
 						</ul>
 					)}
 
+					{isAddingLesson && (
+						<div className="flex h-[32px] items-center justify-between gap-2 rounded-[5px] border-[0.75px] border-primary/50 bg-[#FAFAFA] dark:bg-muted/30 px-2">
+							<div className="flex min-w-0 flex-1 items-center gap-[6px]">
+								<IconFileDescription className="size-4 shrink-0 text-muted-foreground" />
+								{editingDraftName ? (
+									<>
+										<Input
+											autoFocus
+											value={draftNameInput}
+											maxLength={UNIT_NAME_MAX}
+											onChange={(event) => {
+												setDraftNameInput(event.target.value);
+												onActiveDraftTitleChange?.(event.target.value);
+											}}
+											onClick={(event) => event.stopPropagation()}
+											onBlur={commitDraftRename}
+											onKeyDown={(event) => {
+												if (event.key === "Enter") commitDraftRename();
+												if (event.key === "Escape") {
+													setDraftNameInput(activeDraftTitle ?? "");
+													setEditingDraftName(false);
+												}
+											}}
+											placeholder="بدون عنوان"
+											aria-label="اسم الدرس"
+											className="h-[24px] min-w-0 flex-1 rounded-[4px] bg-white dark:bg-card px-2 text-[11px] font-medium"
+										/>
+										<button
+											type="button"
+											onMouseDown={(e) => e.preventDefault()}
+											onClick={(e) => {
+												e.stopPropagation();
+												commitDraftRename();
+											}}
+											aria-label="حفظ اسم الدرس"
+											className="flex size-5 shrink-0 items-center justify-center rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+										>
+											<IconCheck className="size-3.5" />
+										</button>
+										<button
+											type="button"
+											onMouseDown={(e) => e.preventDefault()}
+											onClick={(e) => {
+												e.stopPropagation();
+												setDraftNameInput(activeDraftTitle ?? "");
+												setEditingDraftName(false);
+											}}
+											aria-label="إلغاء تعديل اسم الدرس"
+											className="flex size-5 shrink-0 items-center justify-center rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+										>
+											<IconX className="size-3.5" />
+										</button>
+									</>
+								) : (
+									<>
+										<span className="truncate text-[11px] font-semibold leading-[14px] text-[#08090A] dark:text-foreground">
+											{activeDraftTitle?.trim() || "بدون عنوان"}
+										</span>
+										<button
+											type="button"
+											onClick={(e) => {
+												e.stopPropagation();
+												setDraftNameInput(activeDraftTitle ?? "");
+												setEditingDraftName(true);
+											}}
+											aria-label="تعديل اسم الدرس"
+											title="تعديل اسم الدرس"
+											className="shrink-0 text-[#9B9B9D] hover:text-primary cursor-pointer transition-colors"
+										>
+											<IconPencil className="size-[14px]" />
+										</button>
+									</>
+								)}
+							</div>
+							{/* biome-ignore lint/a11y/noStaticElementInteractions: stop propagation for action buttons */}
+							{/* biome-ignore lint/a11y/useKeyWithClickEvents: stop propagation for action buttons */}
+							<div
+								className="flex shrink-0 items-center gap-1"
+								onClick={(e) => e.stopPropagation()}
+							>
+								<RowMenu
+									label="خيارات الدرس"
+									onEdit={() => {
+										setDraftNameInput(activeDraftTitle ?? "");
+										setEditingDraftName(true);
+									}}
+									onDuplicate={onDuplicateActiveDraft}
+									onDelete={() => onDiscardDraft?.(unit.id)}
+								/>
+							</div>
+						</div>
+					)}
+
 					{isUnitLessonDropActive && (
 						<div className="rounded-[4px] border border-dashed border-purple-500 bg-purple-50/70 px-2 py-2 text-center text-[10px] font-medium text-purple-700">
 							أفلتي الدرس هنا لنقله إلى «{unit.title}»
@@ -1164,7 +1428,7 @@ function UnitAccordion({
 									مسودة غير محفوظة
 								</span>
 								<span className="truncate text-[10px] font-medium text-[#08090A]">
-									{pendingAddDraft.values.title?.trim() || "صفحة / درس بدون عنوان"} — متابعة
+									{pendingAddDraft.values.lessonTitle?.trim() || "بدون عنوان"} — متابعة
 								</span>
 							</button>
 							{onDiscardDraft && (
@@ -1206,7 +1470,13 @@ function UnitAccordion({
 
 // حالة المحرر المركزي
 type EditorState =
-	| { mode: "add"; unitId: string; unitTitle: string; initialType?: LessonType }
+	| {
+			mode: "add";
+			unitId: string;
+			unitTitle: string;
+			initialType?: LessonType;
+			lessonTitle?: string;
+	  }
 	| {
 			mode: "edit";
 			lesson: LessonResponse;
@@ -1218,7 +1488,8 @@ type EditorState =
 
 export function CourseBuilderStep({
 	courseId,
-	trainers,
+	autoInitializeContent = false,
+	trainers: _trainers,
 	onGenerateAI,
 	onEnsureCourseCreated,
 	onDirtyChange,
@@ -1228,6 +1499,7 @@ export function CourseBuilderStep({
 	onSaveLessonSupplies: externalSaveLessonSupplies,
 }: {
 	courseId: string | null;
+	autoInitializeContent?: boolean;
 	trainers?: TrainerMember[];
 	onGenerateAI?: () => void;
 	onEnsureCourseCreated?: () => Promise<string>;
@@ -1244,28 +1516,6 @@ export function CourseBuilderStep({
 
 	const effectiveCourseId = courseId || internalCourseId;
 	const { course, isLoading } = useCourse(effectiveCourseId);
-
-	// قائمة المدربين المعينين للدورة لعرضها في ترويسة الهيكل أعلى اليمين
-	const effectiveTrainers = useMemo(() => {
-		if (trainers && trainers.length > 0) return trainers;
-		if (course?.trainers && course.trainers.length > 0) {
-			return course.trainers.map((t) => {
-				const staffObj = t as unknown as {
-					id?: string;
-					staffId?: string;
-					name?: string;
-					avatar?: string;
-					staff?: { id?: string; name?: string; avatar?: string };
-				};
-				return {
-					id: staffObj.id || staffObj.staffId || staffObj.staff?.id || "",
-					name: staffObj.name || staffObj.staff?.name || "مدرب",
-					avatar: staffObj.avatar || staffObj.staff?.avatar,
-				};
-			});
-		}
-		return [];
-	}, [trainers, course?.trainers]);
 	const {
 		addUnit,
 		duplicateUnit,
@@ -1436,7 +1686,7 @@ export function CourseBuilderStep({
 				if (n >= MIN_RIGHT_WIDTH && n <= MAX_RIGHT_WIDTH) return n;
 			}
 		} catch {}
-		return DEFAULT_RIGHT_WIDTH;
+		return getDefaultSideWidth(MIN_RIGHT_WIDTH, MAX_RIGHT_WIDTH);
 	});
 
 	const [leftWidth, setLeftWidth] = useState(() => {
@@ -1447,7 +1697,7 @@ export function CourseBuilderStep({
 				if (n >= MIN_LEFT_WIDTH && n <= MAX_LEFT_WIDTH) return n;
 			}
 		} catch {}
-		return DEFAULT_LEFT_WIDTH;
+		return getDefaultSideWidth(MIN_LEFT_WIDTH, MAX_LEFT_WIDTH);
 	});
 
 	const [isDragging, setIsDragging] = useState<"right" | "left" | null>(null);
@@ -1467,18 +1717,30 @@ export function CourseBuilderStep({
 			const rect = containerRef.current.getBoundingClientRect();
 			const containerWidth = rect.width;
 			const { right, left } = widthsRef.current;
+			// أدنى مجموع متبقي للأطراف (اليمين + اليسار) لضمان ألا يتجاوز الوسط 60% من مساحة البوب اب
+			const minRemainingSides = Math.ceil(containerWidth * (1 - MAX_MIDDLE_RATIO));
 
 			if (isDragging === "right") {
 				// في RTL: الهيكل يبدأ من الحافة اليمنى للحاوية (rect.right)
 				const rawWidth = rect.right - clientX;
-				const maxAllowed = Math.min(MAX_RIGHT_WIDTH, containerWidth - left - MIN_MIDDLE_WIDTH);
-				const clamped = Math.max(MIN_RIGHT_WIDTH, Math.min(rawWidth, maxAllowed));
+				// الحفاظ على مساحة المحتوى الوسطى بين 40% و60% من الحاوية
+				const minRequiredForMiddleCap = Math.max(MIN_RIGHT_WIDTH, minRemainingSides - left);
+				const maxAllowed = Math.min(
+					MAX_RIGHT_WIDTH,
+					containerWidth * (1 - MIN_MIDDLE_RATIO) - left,
+				);
+				const clamped = Math.max(minRequiredForMiddleCap, Math.min(rawWidth, maxAllowed));
 				setRightWidth(clamped);
 			} else if (isDragging === "left") {
 				// في RTL: المعاينة تبدأ من الحافة اليسرى للحاوية (rect.left)
 				const rawWidth = clientX - rect.left;
-				const maxAllowed = Math.min(MAX_LEFT_WIDTH, containerWidth - right - MIN_MIDDLE_WIDTH);
-				const clamped = Math.max(MIN_LEFT_WIDTH, Math.min(rawWidth, maxAllowed));
+				// الحفاظ على مساحة المحتوى الوسطى بين 40% و60% من الحاوية
+				const minRequiredForMiddleCap = Math.max(MIN_LEFT_WIDTH, minRemainingSides - right);
+				const maxAllowed = Math.min(
+					MAX_LEFT_WIDTH,
+					containerWidth * (1 - MIN_MIDDLE_RATIO) - right,
+				);
+				const clamped = Math.max(minRequiredForMiddleCap, Math.min(rawWidth, maxAllowed));
 				setLeftWidth(clamped);
 			}
 		};
@@ -1508,6 +1770,34 @@ export function CourseBuilderStep({
 			window.removeEventListener("pointercancel", handleEnd);
 		};
 	}, [isDragging]);
+
+	// إبقاء مساحة المحتوى الوسطى بين 40% و50% عند الفتح أو تغيير حجم الشاشة
+	useEffect(() => {
+		if (!containerRef.current) return;
+		const enforceMiddleCap = () => {
+			if (!containerRef.current) return;
+			const containerWidth = containerRef.current.getBoundingClientRect().width;
+			if (!containerWidth) return;
+			const minMiddle = containerWidth * MIN_MIDDLE_RATIO;
+			const maxMiddle = containerWidth * MAX_MIDDLE_RATIO;
+			const currentMiddle = containerWidth - widthsRef.current.right - widthsRef.current.left;
+			const clampedMiddle = Math.max(minMiddle, Math.min(currentMiddle, maxMiddle));
+			const correction = (currentMiddle - clampedMiddle) / 2;
+			if (Math.abs(correction) >= 1) {
+				setRightWidth((width) =>
+					Math.max(MIN_RIGHT_WIDTH, Math.min(MAX_RIGHT_WIDTH, Math.round(width + correction))),
+				);
+				setLeftWidth((width) =>
+					Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, Math.round(width + correction))),
+				);
+			}
+		};
+
+		enforceMiddleCap();
+		const observer = new ResizeObserver(enforceMiddleCap);
+		observer.observe(containerRef.current);
+		return () => observer.disconnect();
+	}, []);
 
 	const units = course?.units ?? [];
 	const cover = resolveCover(course?.coverKey);
@@ -1989,6 +2279,20 @@ export function CourseBuilderStep({
 		}
 	};
 
+	const handleRenameLesson = async (lessonId: string, title: string) => {
+		const updated = await updateLesson(lessonId, { title }).catch((error) => {
+			console.error("handleRenameLesson error:", error);
+			toast.error("تعذّر تعديل اسم الدرس");
+			return null;
+		});
+		if (updated) {
+			if (editor?.mode === "edit" && editor.lesson.id === lessonId) {
+				setEditor({ ...editor, lesson: updated });
+			}
+			toast.success("تم تعديل اسم الدرس");
+		}
+	};
+
 	const handleDeleteUnit = async (unit: UnitResponse) => {
 		if (editor?.unitId === unit.id) {
 			setEditor(null);
@@ -2059,54 +2363,6 @@ export function CourseBuilderStep({
 		}
 	};
 
-	// إضافة محتوى جديد لدرس موجود
-	const handleAddContentToLesson = async (
-		lesson: LessonResponse,
-		unitTitle: string,
-		unitId: string,
-		type: LessonType = "PAGE",
-	) => {
-		const existingContents = lesson.contents ?? [];
-		const fallbackPrimary: LessonContentItem = {
-			id: `content-${Date.now()}-primary`,
-			type: lesson.type,
-			title: lesson.title || "المحتوى الأساسي",
-			description: lesson.description ?? null,
-			mediaSource: lesson.mediaSource ?? null,
-			mediaKey: lesson.mediaKey ?? null,
-			mediaUrl: lesson.mediaUrl ?? null,
-			durationSeconds: lesson.durationSeconds ?? null,
-			content: lesson.content ?? null,
-		};
-
-		const primary = existingContents[0] ?? fallbackPrimary;
-		const existingExtras = existingContents.length > 0 ? existingContents.slice(1) : [];
-
-		const typeLabel = LESSON_TYPE_AR_LABELS[type] || "محتوى";
-		const newContentItem: LessonContentItem = {
-			id: `content-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-			type,
-			title: `محتوى جديد (${typeLabel})`,
-			mediaSource: "DEVICE",
-			content: type === "PAGE" ? "" : null,
-		};
-
-		const nextContents: LessonContentItem[] = [primary, ...existingExtras, newContentItem];
-
-		const updated = await updateLesson(lesson.id, {
-			contents: nextContents,
-		}).catch((err) => {
-			console.error("handleAddContentToLesson error:", err);
-			toast.error("تعذّر إضافة المحتوى للدرس");
-			return null;
-		});
-
-		if (updated) {
-			toast.success(`تمت إضافة محتوى (${typeLabel}) للدرس بنجاح`);
-			handleOpenEditLesson(updated, unitTitle, unitId, newContentItem.id);
-		}
-	};
-
 	const saveCover = async (coverKey: string | null) => {
 		let currentCourseId = effectiveCourseId;
 		if (!currentCourseId && onEnsureCourseCreated) {
@@ -2162,6 +2418,30 @@ export function CourseBuilderStep({
 		});
 		setEditor({ mode: "add", unitId, unitTitle, initialType });
 		refreshDraftBadges();
+	};
+
+	const handleSelectInitialContentType = async (type: LessonType) => {
+		let currentCourseId = effectiveCourseId;
+		if (!currentCourseId && onEnsureCourseCreated) {
+			try {
+				currentCourseId = await onEnsureCourseCreated();
+				setInternalCourseId(currentCourseId);
+			} catch (error) {
+				toast.error((error as Error).message || "تعذّر إنشاء الدورة");
+				return;
+			}
+		}
+		if (!currentCourseId) {
+			toast.error("يرجى التأكد من بيانات الدورة أولاً");
+			return;
+		}
+		try {
+			const unit = await addUnit("بدون عنوان", currentCourseId);
+			setSelectedUnitId(unit.id);
+			handleOpenAddLesson(unit.id, unit.title, type);
+		} catch (error) {
+			toast.error((error as Error).message || "تعذّر إنشاء الوحدة");
+		}
 	};
 
 	// المحرر: تعديل درس
@@ -2228,10 +2508,26 @@ export function CourseBuilderStep({
 			}
 		}
 
-		const effectiveLessonTitle =
-			values.lessonTitle?.trim() || values.title?.trim() || "درس جديد";
-		const effectiveContentTitle =
-			values.title?.trim() || values.lessonTitle?.trim() || "المحتوى الأساسي";
+		let effectiveLessonTitle =
+			values.lessonTitle?.trim() || editor.lessonTitle?.trim() || values.title?.trim();
+		if (!effectiveLessonTitle || effectiveLessonTitle === "بدون عنوان") {
+			if (values.mediaKey) {
+				effectiveLessonTitle = extractCleanTitle(values.mediaKey);
+			} else if (values.mediaUrl) {
+				effectiveLessonTitle = extractCleanTitle(values.mediaUrl);
+			} else if (values.type === "PAGE") {
+				effectiveLessonTitle = "صفحة جديدة";
+			} else if (values.type === "QUIZ") {
+				effectiveLessonTitle = "تقييم جديد";
+			} else if (values.type === "SURVEY") {
+				effectiveLessonTitle = "استبيان جديد";
+			} else if (values.type === "TEXT") {
+				effectiveLessonTitle = "درس نصي";
+			} else {
+				effectiveLessonTitle = "درس جديد";
+			}
+		}
+		const effectiveContentTitle = effectiveLessonTitle;
 
 		const isMedia =
 			values.type === "VIDEO" || values.type === "AUDIO" || values.type === "DOCUMENT";
@@ -2245,7 +2541,7 @@ export function CourseBuilderStep({
 			unitId: targetUnitId,
 			title: effectiveLessonTitle,
 			type: values.type,
-			description: values.description || null,
+			description: values.type === "PAGE" ? null : values.description || null,
 			mediaSource: isMedia ? (values.mediaSource ?? null) : null,
 			mediaKey: isMedia ? values.mediaKey || null : null,
 			mediaUrl: isMedia ? values.mediaUrl || null : null,
@@ -2303,10 +2599,18 @@ export function CourseBuilderStep({
 				? editor.lesson.contents.findIndex((item) => item.id === editor.selectedContentId)
 				: -1;
 		const isSecondaryContent = selectedIdx > 0;
-		const effectiveLessonTitle =
-			values.lessonTitle?.trim() || values.title?.trim() || editor.lesson.title || "درس جديد";
-		const effectiveContentTitle =
-			values.title?.trim() || values.lessonTitle?.trim() || "المحتوى الأساسي";
+		let effectiveLessonTitle =
+			values.lessonTitle?.trim() || editor.lesson.title || values.title?.trim();
+		if (!effectiveLessonTitle || effectiveLessonTitle === "بدون عنوان") {
+			if (values.mediaKey) {
+				effectiveLessonTitle = extractCleanTitle(values.mediaKey);
+			} else if (values.mediaUrl) {
+				effectiveLessonTitle = extractCleanTitle(values.mediaUrl);
+			} else {
+				effectiveLessonTitle = "درس جديد";
+			}
+		}
+		const effectiveContentTitle = effectiveLessonTitle;
 		const nextContents = buildLessonContents(
 			{ ...values, title: effectiveContentTitle, lessonTitle: effectiveLessonTitle },
 			editor.lesson.contents,
@@ -2324,7 +2628,7 @@ export function CourseBuilderStep({
 				: {
 						title: effectiveLessonTitle,
 						type: values.type,
-						description: values.description || null,
+						description: values.type === "PAGE" ? null : values.description || null,
 						mediaSource: isMedia ? (values.mediaSource ?? null) : null,
 						mediaKey: isMedia ? values.mediaKey || null : null,
 						mediaUrl: isMedia ? values.mediaUrl || null : null,
@@ -2407,42 +2711,108 @@ export function CourseBuilderStep({
 		return listAddLessonDraftsForCourse(effectiveCourseId);
 	}, [effectiveCourseId, draftTick]);
 
-	// استنساخ درس من المحرر
-	const handleDuplicateLesson = () => {
-		if (editor?.mode !== "edit") return;
-		addLesson(lessonToPayload(editor.lesson, editor.unitId)).catch(() => null);
+	const handleRemoveLesson = async (lesson: LessonResponse) => {
+		await removeLesson(lesson);
+		if (editor?.mode === "edit" && editor.lesson.id === lesson.id) {
+			closeEditorPanel(true);
+		}
+		clearLessonDraft(getLessonDraftKey({ lessonId: lesson.id }));
+		refreshDraftBadges();
+	};
+
+	// استنساخ مسودة درس قيد الإنشاء داخل الوحدة مباشرة
+	const handleDuplicateActiveDraft = async (unitId: string) => {
+		if (editor?.mode !== "add" || editor.unitId !== unitId) return;
+		const type = liveDraft?.type || editor.initialType || "VIDEO";
+		let rawTitle =
+			editor.lessonTitle?.trim() ||
+			liveDraft?.lessonTitle?.trim() ||
+			liveDraft?.title?.trim() ||
+			"";
+		if (!rawTitle || rawTitle === "بدون عنوان") {
+			if (liveDraft?.mediaKey) rawTitle = extractCleanTitle(liveDraft.mediaKey);
+			else if (liveDraft?.mediaUrl) rawTitle = extractCleanTitle(liveDraft.mediaUrl);
+			else if (type === "PAGE") rawTitle = "صفحة جديدة";
+			else if (type === "QUIZ") rawTitle = "تقييم جديد";
+			else if (type === "SURVEY") rawTitle = "استبيان جديد";
+			else if (type === "TEXT") rawTitle = "درس نصي";
+			else rawTitle = "درس جديد";
+		}
+		if (type === "QUIZ" && (!liveDraft?.questions || liveDraft.questions.length === 0)) {
+			toast.info("أضف سؤالاً واحداً على الأقل في التقييم قبل استنساخه");
+			return;
+		}
+		const clonedTitle = `نسخة من ${rawTitle}`;
+		const isMedia = type === "VIDEO" || type === "AUDIO" || type === "DOCUMENT";
+		const serializedContent =
+			type === "QUIZ" || type === "SURVEY"
+				? JSON.stringify({ questions: liveDraft?.questions ?? [] })
+				: type === "PAGE"
+					? liveDraft?.content?.trim() ||
+						JSON.stringify({
+							version: 1,
+							pages: [
+								{
+									id: `page-${Date.now()}`,
+									title: rawTitle,
+									content: [{ type: "paragraph" }],
+								},
+							],
+						})
+					: type === "TEXT"
+						? liveDraft?.content?.trim() || rawTitle
+						: liveDraft?.content?.trim() || null;
+
+		const draftInput: CreateLessonFormInput = {
+			type,
+			lessonTitle: clonedTitle,
+			title: clonedTitle,
+			description: type === "PAGE" ? "" : (liveDraft?.description ?? ""),
+			mediaSource: isMedia ? (liveDraft?.mediaSource ?? "DEVICE") : undefined,
+			mediaKey: isMedia ? liveDraft?.mediaKey : undefined,
+			mediaUrl: isMedia ? liveDraft?.mediaUrl : undefined,
+			content: serializedContent ?? undefined,
+			hours: liveDraft?.hours,
+			minutes: liveDraft?.minutes,
+			seconds: liveDraft?.seconds,
+			questions: liveDraft?.questions ?? [],
+		};
+
+		await addLesson({
+			unitId,
+			title: clonedTitle,
+			type,
+			description: type === "PAGE" ? null : liveDraft?.description || null,
+			mediaSource: isMedia
+				? ((liveDraft?.mediaSource as "DEVICE" | "URL" | undefined) ?? null)
+				: null,
+			mediaKey: isMedia ? liveDraft?.mediaKey || null : null,
+			mediaUrl: isMedia ? liveDraft?.mediaUrl || null : null,
+			content: serializedContent,
+			contents: buildLessonContents(draftInput),
+			durationSeconds: liveDraft ? toDurationSeconds(liveDraft) : null,
+		}).catch((err) => {
+			toast.error(err instanceof Error ? err.message : "تعذّر استنساخ الدرس");
+			return null;
+		});
 	};
 
 	const activeEditorLessonId = editor?.mode === "edit" ? editor.lesson.id : null;
 
-	// تكوين كائن الدرس الحي للمعاينة المباشرة في العمود الأيسر
+	// تكوين كائن الدرس الحي للمعاينة المباشرة في العمود الأيسر مع استخراج الاسم فورياً
 	const liveLesson = useMemo<LessonResponse | null>(() => {
 		if (!editor) return null;
 		const type =
 			liveDraft?.type ||
 			(editor.mode === "edit" ? editor.lesson.type : editor.initialType) ||
 			"VIDEO";
-		const title =
-			liveDraft?.title !== undefined
-				? liveDraft.title.trim() ||
-					(type === "PAGE" ? "درس بصفحة بدون عنوان" : "درس بدون عنوان")
+		let title =
+			liveDraft?.lessonTitle !== undefined
+				? liveDraft.lessonTitle.trim()
 				: editor.mode === "edit"
 					? editor.lesson.title
-					: type === "PAGE"
-						? "درس بصفحة جديد"
-						: "درس جديد";
-		const description =
-			liveDraft?.description !== undefined
-				? liveDraft.description
-				: editor.mode === "edit"
-					? editor.lesson.description
-					: null;
-		const mediaSource =
-			liveDraft?.mediaSource !== undefined
-				? (liveDraft.mediaSource as "DEVICE" | "URL" | null)
-				: editor.mode === "edit"
-					? editor.lesson.mediaSource
-					: null;
+					: editor.lessonTitle?.trim() || "";
+
 		const mediaKey =
 			liveDraft?.mediaKey !== undefined
 				? liveDraft.mediaKey
@@ -2455,6 +2825,40 @@ export function CourseBuilderStep({
 				: editor.mode === "edit"
 					? editor.lesson.mediaUrl
 					: null;
+
+		if (!title || title === "بدون عنوان") {
+			if (mediaKey) {
+				title = extractCleanTitle(mediaKey);
+			} else if (mediaUrl) {
+				title = extractCleanTitle(mediaUrl);
+			} else if (liveDraft?.title?.trim() && liveDraft.title !== "المحتوى الأساسي") {
+				title = liveDraft.title.trim();
+			} else if (type === "PAGE") {
+				title = "صفحة جديدة";
+			} else if (type === "QUIZ") {
+				title = "تقييم جديد";
+			} else if (type === "SURVEY") {
+				title = "استبيان جديد";
+			} else if (type === "TEXT") {
+				title = "درس نصي";
+			} else {
+				title = "درس جديد";
+			}
+		}
+
+		const description =
+			liveDraft?.description !== undefined
+				? liveDraft.description
+				: editor.mode === "edit"
+					? editor.lesson.description
+					: null;
+		const mediaSource =
+			liveDraft?.mediaSource !== undefined
+				? (liveDraft.mediaSource as "DEVICE" | "URL" | null)
+				: editor.mode === "edit"
+					? editor.lesson.mediaSource
+					: null;
+
 		const content =
 			type === "QUIZ" || type === "SURVEY"
 				? JSON.stringify({ questions: liveDraft?.questions ?? [] })
@@ -2481,7 +2885,7 @@ export function CourseBuilderStep({
 			content: content || null,
 			contents: liveDraft
 				? buildLessonContents(
-						liveDraft,
+						{ ...liveDraft, title: title || liveDraft.title },
 						editor.mode === "edit" ? editor.lesson.contents : null,
 						editor.mode === "edit" ? editor.selectedContentId : undefined,
 					)
@@ -2499,7 +2903,12 @@ export function CourseBuilderStep({
 		liveDraft?.type ||
 		(editor?.mode === "edit" ? editor.lesson.type : editor?.initialType) ||
 		"VIDEO";
-	const ActiveTypeIcon = LESSON_TYPE_ICONS[activeEditorType] || IconVideoPlus;
+	const isPageEditor =
+		activeEditorType === "PAGE" ||
+		(activeEditorType === "TEXT" &&
+			(liveDraft?.content?.trim().startsWith('{"version":1,"pages":') ||
+				(editor?.mode === "edit" &&
+					editor.lesson.content?.trim().startsWith('{"version":1,"pages":'))));
 
 	return (
 		<div
@@ -2511,34 +2920,13 @@ export function CourseBuilderStep({
 				style={{ width: `${rightWidth}px` }}
 				className="flex min-h-0 shrink-0 flex-col gap-2.5 self-stretch overflow-hidden px-3 pt-3"
 			>
-				{/* بطاقة المدربين/الموظفين المعينين للدورة — أعلى يمين الخطوة الثانية */}
-				<div className="flex items-center justify-between gap-2 rounded-[6px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-2.5 py-1.5 shadow-2xs shrink-0">
-					<div className="flex items-center gap-1.5 min-w-0">
-						<span className="text-[11px] font-semibold text-[#08090A] dark:text-foreground">
-							المدربون:
-						</span>
-						<span className="text-[10px] text-muted-foreground truncate">
-							{effectiveTrainers.length > 0
-								? `${effectiveTrainers.length} ${effectiveTrainers.length === 1 ? "معيّن" : "معيّنون"}`
-								: "لم يتم التعيين"}
-						</span>
-					</div>
-					<div className="flex shrink-0 items-center">
-						<TrainersCell
-							trainers={effectiveTrainers}
-							maxVisible={4}
-							emptyText="بدون مدرب"
-						/>
-					</div>
-				</div>
-
 				{/* ترويسة الهيكل والأزرار */}
 				<div className="flex items-center justify-between gap-1.5">
 					<div className="flex min-w-0 flex-col">
-						<h2 className="truncate text-[12px] font-bold leading-tight text-[#08090A]">
+						<h2 className="truncate text-[12px] font-bold leading-tight text-[#08090A] dark:text-foreground">
 							هيكل الصفحات
 						</h2>
-						<span className="truncate text-[10px] leading-tight text-[#6B6B67]">
+						<span className="truncate text-[10px] leading-tight text-[#6B6B67] dark:text-muted-foreground">
 							اسحبي لإعادة الترتيب أو النقل
 						</span>
 					</div>
@@ -2547,7 +2935,7 @@ export function CourseBuilderStep({
 						<button
 							type="button"
 							onClick={onGenerateAI}
-							className="flex h-[24px] items-center gap-1 rounded-[4px] border-[0.75px] border-[#6366F1] bg-white px-2 text-[10px] font-medium text-[#4F6AE0] hover:bg-[#6366F1]/5 transition-colors"
+							className="flex h-[24px] items-center gap-1 rounded-[4px] border-[0.75px] border-primary bg-white dark:bg-card px-2 text-[10px] font-medium text-primary hover:bg-primary/5 dark:hover:bg-primary/15 transition-colors cursor-pointer"
 						>
 							<IconSparkles className="size-3" />
 							إنشاء دورة بـ AI
@@ -2556,17 +2944,17 @@ export function CourseBuilderStep({
 							type="button"
 							onClick={handleAddUnit}
 							disabled={!effectiveCourseId && !onEnsureCourseCreated}
-							className="flex h-[24px] items-center gap-1 rounded-[4px] border-[0.75px] border-[#E5E5E5] bg-white px-2 text-[10px] font-medium text-[#08090A] hover:bg-[#FAFAFA] disabled:opacity-50 transition-colors"
+							className="flex h-[24px] items-center gap-1 rounded-[4px] border-[0.75px] border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-2 text-[10px] font-medium text-[#08090A] dark:text-foreground hover:bg-[#FAFAFA] dark:hover:bg-muted disabled:opacity-50 transition-colors cursor-pointer"
 						>
 							<IconPlus className="size-3" />
-							إضافة قسم
+							إضافة وحدة
 						</button>
 					</div>
 				</div>
 
 				{/* حقل إدخال اسم الوحدة الجديدة */}
 				{isAddingUnit && (
-					<div className="flex items-center gap-2 rounded-[4px] border border-[#6366F1] bg-white px-2.5 py-1.5 shadow-2xs shrink-0">
+					<div className="flex items-center gap-2 rounded-[4px] border border-primary bg-white dark:bg-card px-2.5 py-1.5 shadow-2xs shrink-0">
 						<input
 							ref={newUnitInputRef}
 							value={newUnitTitle}
@@ -2580,7 +2968,7 @@ export function CourseBuilderStep({
 									setNewUnitTitle("");
 								}
 							}}
-							className="flex-1 text-[11px] text-[#08090A] bg-transparent outline-none border-0 p-0"
+							className="flex-1 text-[11px] text-[#08090A] dark:text-foreground bg-transparent outline-none border-0 p-0"
 						/>
 						<span className="text-[10px] text-[#9B9B9D] tabular-nums">
 							{newUnitTitle.length}/{UNIT_NAME_MAX}
@@ -2588,7 +2976,7 @@ export function CourseBuilderStep({
 						<button
 							type="button"
 							onClick={handleConfirmAddUnit}
-							className="text-[#6366F1] hover:text-[#4F46E5] p-0.5 cursor-pointer"
+							className="text-primary hover:text-primary/80 p-0.5 cursor-pointer"
 							title="تأكيد"
 						>
 							<IconCheck className="size-4" />
@@ -2671,13 +3059,31 @@ export function CourseBuilderStep({
 										onSelect={() => setSelectedUnitId(unit.id)}
 										onDuplicate={() => handleDuplicateUnit(unit)}
 										onRenameUnit={renameUnit}
-										onRemoveLesson={removeLesson}
+										onRenameLesson={handleRenameLesson}
+										onRemoveLesson={handleRemoveLesson}
 										onDeleteUnit={handleDeleteUnit}
 										onDeleteContent={(lesson, content) =>
 											setDeletingContent({ lesson, content })
 										}
+										isAddingLesson={editor?.mode === "add" && editor.unitId === unit.id}
+										activeDraftTitle={
+											editor?.mode === "add" && editor.unitId === unit.id
+												? (editor.lessonTitle ??
+													liveDraft?.lessonTitle ??
+													(liveDraft?.mediaKey
+														? extractCleanTitle(liveDraft.mediaKey)
+														: undefined) ??
+													(liveDraft?.mediaUrl
+														? extractCleanTitle(liveDraft.mediaUrl)
+														: undefined))
+												: undefined
+										}
+										onActiveDraftTitleChange={(lessonTitle) =>
+											setEditor((current) =>
+												current?.mode === "add" ? { ...current, lessonTitle } : current,
+											)
+										}
 										onAddLesson={handleOpenAddLesson}
-										onAddLessonContent={handleAddContentToLesson}
 										onEditLesson={handleOpenEditLesson}
 										onSelectLessonContent={(lesson, unitTitle, unitId, contentId) =>
 											handleOpenEditLesson(lesson, unitTitle, unitId, contentId)
@@ -2693,7 +3099,11 @@ export function CourseBuilderStep({
 													unitId,
 												}),
 											);
-											refreshDraftBadges();
+											if (editor?.mode === "add" && editor.unitId === unitId) {
+												closeEditorPanel(true);
+											} else {
+												refreshDraftBadges();
+											}
 										}}
 										activeEditorLessonId={activeEditorLessonId}
 										activeEditorContentId={
@@ -2706,15 +3116,18 @@ export function CourseBuilderStep({
 										getLessonInterval={(lessonId) => lessonIntervals[lessonId]}
 										onUpdateLessonInterval={handleUpdateLessonInterval}
 										onDuplicateLesson={(lesson) =>
-											addLesson(lessonToPayload(lesson, unit.id)).catch(() => null)
+											addLesson(lessonToPayload(lesson, unit.id, { duplicate: true })).catch(
+												() => null,
+											)
 										}
+										onDuplicateActiveDraft={() => void handleDuplicateActiveDraft(unit.id)}
 									/>
 									{copyingUnitId === unit.id && <UnitCopyingSkeleton unit={unit} />}
 									{unitIntervalsEnabled && unitIndex < units.length - 1 && (
 										<IntervalDivider
 											value={unitIntervals[unit.id]?.value ?? 0}
 											unit={unitIntervals[unit.id]?.unit ?? "DAY"}
-											label="الفاصل بين الوحدات"
+											label="الفاصل الزمني"
 											title="الفاصل الزمني بين هذه الوحدة والوحدة التالية"
 											onValueChange={(val) =>
 												handleUpdateUnitInterval(
@@ -2747,19 +3160,22 @@ export function CourseBuilderStep({
 					e.preventDefault();
 					setIsDragging("right");
 				}}
-				onDoubleClick={() => setRightWidth(DEFAULT_RIGHT_WIDTH)}
+				onDoubleClick={() =>
+					setRightWidth(getDefaultSideWidth(MIN_RIGHT_WIDTH, MAX_RIGHT_WIDTH))
+				}
 				title="اسحبي لتعديل عرض لوحة الوحدات (نقر مزدوج لإعادة الضبط)"
 			/>
 
-			{/* ===== 2. وسط: محرر المحتوى والتابس + الغلاف — مرن يتسع تلقائياً ===== */}
+			{/* ===== 2. وسط: محرر المحتوى والتابس + الغلاف — مرن بين 40% و50% من مساحة البوب اب ===== */}
 			<div
 				ref={editorColumnRef}
-				className="flex min-h-0 min-w-[340px] flex-1 flex-col self-stretch overflow-y-auto bg-[#FBFBFC]"
+				style={{ minWidth: "40%", maxWidth: "50%" }}
+				className="flex min-h-0 min-w-[40%] max-w-[50%] flex-1 flex-col self-stretch overflow-y-auto overflow-x-hidden bg-white dark:bg-card"
 			>
 				{/* غلاف الدورة أعلى العمود الأوسط */}
 				<div
 					className={cn(
-						"relative flex shrink-0 overflow-hidden border-b border-[#E5E5E5] px-5 transition-all duration-300",
+						"relative flex shrink-0 overflow-hidden border-b border-[#E5E5E5] dark:border-border px-5 transition-all duration-300",
 						editor ? "h-[46px] items-center py-2" : "h-[125px] items-end py-3",
 					)}
 					style={cover?.type === "color" ? { backgroundColor: cover.color } : undefined}
@@ -2772,7 +3188,7 @@ export function CourseBuilderStep({
 							className="absolute inset-0 size-full object-cover"
 						/>
 					)}
-					{!cover && <div className="absolute inset-0 bg-[#6366F1]/[0.38]" />}
+					{!cover && <div className="absolute inset-0 bg-primary/35" />}
 					<div className="relative z-10 flex items-center justify-between w-full">
 						<CoverPicker
 							value={course?.coverKey ?? null}
@@ -2788,79 +3204,44 @@ export function CourseBuilderStep({
 					</div>
 				</div>
 				{editor ? (
-					<div className="flex min-h-0 flex-1 flex-col bg-white">
-						{/* شريط ترويسة محرر الدرس — موحّد لجميع أنواع الدروس بما فيها الصفحة */}
-						<div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-[#E5E5E5] px-4 py-2.5 bg-white shadow-2xs">
-							<div className="flex items-center gap-2">
-								<span className="flex size-7 items-center justify-center rounded-md bg-[#6366F1]/10 text-[#6366F1]">
-									<ActiveTypeIcon className="size-4" />
-								</span>
-								<div className="flex flex-col">
-									<div className="flex items-center gap-1.5">
-										<span className="text-[12px] font-bold text-[#08090A]">
-											{activeEditorType === "PAGE"
-												? editor.mode === "add"
-													? "إضافة درس جديد"
-													: "تعديل بيانات الدرس"
-												: editor.mode === "add"
-													? "إضافة درس جديد"
-													: "تعديل بيانات الدرس"}
-										</span>
-										<span className="rounded bg-[#6366F1]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#6366F1]">
-											{LESSON_TYPE_AR_LABELS[activeEditorType] || "درس"}
-										</span>
-									</div>
-									<span className="text-[10px] text-[#6B6B67]">
-										الوحدة:{" "}
-										<span className="font-semibold text-[#08090A]">{editor.unitTitle}</span>
-									</span>
-								</div>
-							</div>
+					<div
+						className={cn(
+							"relative flex min-h-0 flex-1 flex-col bg-white dark:bg-card",
+							isPageEditor && "pt-0",
+						)}
+					>
+						<button
+							type="button"
+							onClick={() => {
+								if (hasFormUnsavedChanges) setCancelSignal((n) => n + 1);
+								else closeEditorPanel(true);
+							}}
+							className="absolute left-3 top-2.5 z-20 flex size-6 items-center justify-center rounded-md text-[#9B9B9D] hover:bg-[#FAFAFA] dark:hover:bg-muted hover:text-[#08090A] dark:hover:text-foreground cursor-pointer transition-colors"
+							aria-label="إغلاق المحرر"
+						>
+							<IconX className="size-4" />
+						</button>
 
-							<div className="flex items-center gap-2">
-								{editor.mode === "edit" && (
-									<button
-										type="button"
-										onClick={handleDuplicateLesson}
-										disabled={isSavingLesson}
-										className="flex h-[24px] items-center gap-1 rounded-[4px] border-[0.75px] border-[#E5E5E5] bg-white px-2 text-[10px] font-medium text-[#08090A] hover:bg-[#FAFAFA] disabled:opacity-50 cursor-pointer"
-									>
-										<IconCopy className="size-3" />
-										استنساخ
-									</button>
-								)}
-								<button
-									type="button"
-									onClick={() => {
-										if (hasFormUnsavedChanges) {
-											setCancelSignal((n) => n + 1);
-										} else {
-											closeEditorPanel(true);
-										}
-									}}
-									className="flex size-6 items-center justify-center rounded-md text-[#9B9B9D] hover:bg-[#FAFAFA] hover:text-[#08090A] cursor-pointer transition-colors"
-									aria-label="إغلاق المحرر"
-								>
-									<IconX className="size-4" />
-								</button>
-							</div>
-						</div>
-
-						<div className="flex-1 px-5 py-4 pb-10">
-							{editor.mode === "add" ? (
+						<div
+							className={cn("flex flex-1 flex-col px-4 pt-4 pb-2", isPageEditor && "min-h-0")}
+						>
+							{editor.mode === "add" && !editor.initialType ? (
+								<LessonTypePicker
+									onSelect={(type) => setEditor({ ...editor, initialType: type })}
+								/>
+							) : editor.mode === "add" ? (
 								<LessonForm
 									key={`add-${editor.unitId}-${editor.initialType ?? "default"}`}
 									courseId={effectiveCourseId}
 									unitId={editor.unitId}
-									unitTitle={editor.unitTitle}
 									onCancel={() => closeEditorPanel(true)}
-									onKeepDraft={() => closeEditorPanel(true)}
 									onSave={handleSaveNewLesson}
 									isSaving={isSavingLesson}
 									onValuesChange={setLiveDraft}
 									onDirtyChange={setHasFormUnsavedChanges}
 									onActivePageChange={setActivePreviewPageId}
 									cancelSignal={cancelSignal}
+									lessonTitleValue={editor.lessonTitle}
 									initialType={editor.initialType}
 								/>
 							) : (
@@ -2869,12 +3250,10 @@ export function CourseBuilderStep({
 									lesson={editor.lesson}
 									courseId={effectiveCourseId}
 									unitId={editor.unitId}
-									unitTitle={editor.unitTitle}
 									selectedContentId={editor.selectedContentId}
 									isSaving={isSavingLesson}
 									restored={restoredEdit}
 									onCancel={handleDiscardEdit}
-									onKeepDraft={() => closeEditorPanel(true)}
 									onSave={handleUpdateLesson}
 									onValuesChange={setLiveDraft}
 									onDirtyChange={setHasFormUnsavedChanges}
@@ -2900,134 +3279,59 @@ export function CourseBuilderStep({
 						</div>
 					</div>
 				) : (
-					/* الحالة المركزية عند عدم فتح محرر: مركز تفاعلي حديث وسهل جداً لإضافة المحتوى */
-					<div className="flex flex-1 flex-col items-center justify-center p-8 max-w-[620px] mx-auto text-center">
+					/* يبدأ اختيار نوع المحتوى من أعلى مساحة التحرير */
+					<div className="flex flex-1 flex-col items-start justify-start p-4 sm:p-5 text-center">
 						{units.length === 0 ? (
-							<div className="flex flex-col items-center gap-4">
-								<div className="flex size-14 items-center justify-center rounded-full border border-dashed border-[#6366F1]/30 bg-[#6366F1]/5 shadow-2xs">
-									<IconStack2 className="size-7 text-[#6366F1]" />
+							autoInitializeContent ? (
+								<div className="w-full">
+									<LessonTypePicker onSelect={handleSelectInitialContentType} />
 								</div>
-								<div className="flex flex-col items-center gap-1.5">
-									<h3 className="text-center text-[15px] font-bold text-[#08090A]">
+							) : (
+								<div className="flex flex-col items-center gap-4">
+									<h3 className="text-[15px] font-bold text-[#08090A] dark:text-foreground">
 										ابدأ بإضافة أول وحدة للدورة
 									</h3>
-									<p className="text-center text-[12px] leading-5 text-[#6B6B67] max-w-[380px]">
-										أضف وحدة، ثم أنشئ دروسًا وضع داخل كل درس الصفحات والفيديوهات والمستندات.
+									<p className="max-w-[380px] text-[12px] leading-5 text-[#6B6B67] dark:text-muted-foreground">
+										أضف وحدة لتنظيم دروس ومحتوى الدورة.
 									</p>
+									<Button
+										type="button"
+										onClick={() => setIsAddingUnit(true)}
+										className="h-[36px] gap-2 rounded-[6px] px-5 text-[12px] font-semibold cursor-pointer"
+									>
+										<IconPlus className="size-4" />
+										إضافة أول وحدة الآن
+									</Button>
 								</div>
-								<Button
-									type="button"
-									onClick={() => setIsAddingUnit(true)}
-									className="h-[36px] gap-2 rounded-[6px] px-5 text-[12px] font-semibold cursor-pointer shadow-xs"
-								>
-									<IconPlus className="size-4" />
-									إضافة أول وحدة الآن
-								</Button>
-							</div>
+							)
 						) : (
-							<div className="flex flex-col items-center gap-6 w-full">
-								<div className="flex flex-col items-center gap-2">
-									<div className="flex size-12 items-center justify-center rounded-xl border border-[#6366F1]/20 bg-[#6366F1]/10 text-[#6366F1] shadow-2xs">
-										<IconSparkles className="size-6" />
-									</div>
-									<h3 className="text-[15px] font-bold text-[#08090A]">
-										إضافة درس إلى وحدة "{activeUnit?.title || units[0]?.title}"
-									</h3>
-									<p className="text-[12px] leading-5 text-[#6B6B67] max-w-[420px]">
-										اختاري المحتوى الأساسي للدرس. بعد إنشائه يمكنك إضافة صفحات أو فيديوهات أو
-										مستندات أخرى.
-									</p>
-								</div>
-
-								{/* شبكة خيارات سريعة لإضافة المحتوى مباشرة بنقرة واحدة */}
-								<div className="grid grid-cols-2 gap-3 w-full">
-									{[
-										{
-											type: "PAGE" as LessonType,
-											title: "درس بصفحة",
-											desc: "كتابة وتنسيق درس كامل بمحرر بلوكات تفاعلي مثل Notion و Word",
-											icon: IconFileText,
-											badge: "نوشن / وورد",
-											color:
-												"text-purple-600 bg-purple-50 border-purple-200 group-hover:border-purple-400",
-										},
-										{
-											type: "VIDEO" as LessonType,
-											title: "درس فيديو",
-											desc: "رفع ملف فيديو أو رابط YouTube / Vimeo",
-											icon: IconVideoPlus,
-											badge: "مرئي",
-											color:
-												"text-blue-600 bg-blue-50 border-blue-200 group-hover:border-blue-400",
-										},
-										{
-											type: "QUIZ" as LessonType,
-											title: "تقييم واختبار",
-											desc: "أسئلة تفاعلية وخيارات لقياس الفهم",
-											icon: IconFileCheck,
-											badge: "تفاعلي",
-											color:
-												"text-indigo-600 bg-indigo-50 border-indigo-200 group-hover:border-indigo-400",
-										},
-										{
-											type: "DOCUMENT" as LessonType,
-											title: "مستند وملف مرفق",
-											desc: "ملفات PDF وعروض توضيحية ومراجع",
-											icon: IconFileDiff,
-											badge: "ملفات ومراجع",
-											color:
-												"text-amber-600 bg-amber-50 border-amber-200 group-hover:border-amber-400",
-										},
-									].map((item) => (
-										<button
-											key={item.title}
-											type="button"
-											onClick={() => {
-												const targetUnit = activeUnit || units[0];
-												if (targetUnit) {
-													handleOpenAddLesson(
-														targetUnit.id,
-														targetUnit.title,
-														item.type as LessonType,
-													);
-												}
-											}}
-											className={cn(
-												"flex items-start gap-3 rounded-[8px] border border-[#E5E5E5] bg-white p-3.5 text-right hover:border-[#6366F1] hover:bg-[#6366F1]/5 hover:shadow-xs transition-all cursor-pointer group",
-												item.type === "PAGE"
-													? "col-span-2 border-purple-200 bg-gradient-to-r from-purple-50/60 via-indigo-50/30 to-white hover:border-purple-400 hover:bg-purple-50/80 shadow-2xs"
-													: "",
-											)}
-										>
-											<div
-												className={cn(
-													"flex size-9 shrink-0 items-center justify-center rounded-[6px] border transition-transform group-hover:scale-105",
-													item.color,
-												)}
-											>
-												<item.icon className="size-5" />
-											</div>
-											<div className="flex flex-col min-w-0 flex-1">
-												<div className="flex items-center justify-between gap-1 mb-0.5">
-													<span className="text-[12px] font-bold text-[#08090A] group-hover:text-[#4F46E5] transition-colors">
-														{item.title}
-													</span>
-													<span
-														className={cn(
-															"text-[9px] text-[#9B9B9D] font-medium",
-															item.type === "PAGE" && "text-purple-600 font-semibold",
-														)}
-													>
-														{item.badge}
-													</span>
-												</div>
-												<span className="text-[10px] text-[#6B6B67] leading-4 line-clamp-2">
-													{item.desc}
-												</span>
-											</div>
-										</button>
-									))}
-								</div>
+							<div className="w-full self-start">
+								<LessonTypePicker
+									onSelect={(type) => {
+										const targetUnit = activeUnit ?? units[0];
+										if (!targetUnit) return;
+										const targetLesson = targetUnit.lessons[0];
+										if (!targetLesson) {
+											handleOpenAddLesson(targetUnit.id, targetUnit.title, type);
+											return;
+										}
+										handleOpenEditLesson(
+											{
+												...targetLesson,
+												type,
+												content: null,
+												description: null,
+												mediaSource: null,
+												mediaKey: null,
+												mediaUrl: null,
+												durationSeconds: null,
+												contents: [],
+											},
+											targetUnit.title,
+											targetUnit.id,
+										);
+									}}
+								/>
 							</div>
 						)}
 					</div>
@@ -3041,7 +3345,7 @@ export function CourseBuilderStep({
 					e.preventDefault();
 					setIsDragging("left");
 				}}
-				onDoubleClick={() => setLeftWidth(DEFAULT_LEFT_WIDTH)}
+				onDoubleClick={() => setLeftWidth(getDefaultSideWidth(MIN_LEFT_WIDTH, MAX_LEFT_WIDTH))}
 				title="اسحبي لتعديل عرض لوحة المعاينة (نقر مزدوج لإعادة الضبط)"
 			/>
 
@@ -3053,34 +3357,33 @@ export function CourseBuilderStep({
 				{/* ترويسة المعاينة */}
 				<div className="flex items-center justify-between py-1">
 					<div className="flex items-center gap-2">
-						<h2 className="text-[12px] font-bold leading-tight text-[#08090A]">
+						<h2 className="text-[12px] font-bold leading-tight text-[#08090A] dark:text-foreground">
 							معاينة الدورة التدريبية
 						</h2>
 						{editor && (
-							<span className="flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-700">
+							<span className="flex items-center gap-1 rounded-full border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 text-[9px] font-medium text-emerald-700 dark:text-emerald-300">
 								<span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
 								مباشر
 							</span>
 						)}
 					</div>
-					<span className="text-[10px] text-[#6B6B67]">عرض كما سيراه المتدرب</span>
+					<span className="text-[10px] text-[#6B6B67] dark:text-muted-foreground">
+						عرض كما سيراه المتدرب
+					</span>
 				</div>
 
 				{/* حاوية المعاينة */}
-				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[4px] border-[0.75px] border-[#E5E5E5] bg-white">
-					{/* في حالة وجود محرر نشط: إبراز المعاينة الحية للدرس المكتوب/المنزل حالياً */}
+				<div
+					className={cn(
+						"flex min-h-0 flex-1 flex-col overflow-y-auto",
+						liveLesson
+							? "border-0 bg-transparent"
+							: "rounded-[4px] border-[0.75px] border-[#E5E5E5] dark:border-border bg-white dark:bg-card",
+					)}
+				>
+					{/* في حالة وجود محرر نشط: عرض المحتوى مباشرة بلا مربعات أو عناوين متداخلة */}
 					{liveLesson ? (
-						<div className="flex flex-col gap-3 p-4">
-							<div className="flex items-center justify-between border-b border-[#E5E5E5] pb-2">
-								<span className="truncate text-[11px] font-semibold text-[#6B6B67]">
-									الوحدة: <span className="text-[#08090A]">{editor?.unitTitle}</span>
-								</span>
-								<div className="flex shrink-0 items-center gap-1 rounded-[4px] bg-[#6366F1]/10 px-2 py-0.5 text-[10px] font-medium text-[#4F46E5]">
-									<IconEye className="size-3" />
-									{activeEditorType === "PAGE" ? "معاينة الصفحة مباشرة" : "معاينة فورية"}
-								</div>
-							</div>
-
+						<div className="flex flex-col gap-3">
 							{/* بطاقة المعاينة للدرس المباشر */}
 							<LessonPreview
 								lesson={liveLesson}
@@ -3097,45 +3400,48 @@ export function CourseBuilderStep({
 								preferredPageId={activePreviewPageId}
 							/>
 
-							{/* باقي الدروس المحفوظة في الدورة تحتها إن وُجدت */}
-							{units.some((u) => u.lessons.length > 0) && (
-								<div className="mt-2 flex flex-col gap-3 border-t border-[#E5E5E5] pt-4">
-									<span className="text-[11px] font-bold text-[#08090A]">كل دروس الدورة:</span>
-									{units
-										.filter((u) => u.lessons.length > 0)
-										.map((u) => (
-											<div
-												key={u.id}
-												className="flex flex-col gap-2"
-											>
-												<span className="text-[10px] font-semibold text-[#6B6B67]">
-													{u.title}
-												</span>
-												<div className="flex flex-col gap-1.5">
-													{u.lessons.map((l, i) => (
-														<button
-															key={l.id}
-															type="button"
-															onClick={() => handleOpenEditLesson(l, u.title, u.id)}
-															className={cn(
-																"flex items-center justify-between rounded-[4px] border border-[#E5E5E5] p-2 text-right transition-colors hover:bg-[#FAFAFA] cursor-pointer",
-																activeEditorLessonId === l.id &&
-																	"border-[#6366F1]/40 bg-[#6366F1]/5",
-															)}
-														>
-															<span className="truncate text-[11px] font-medium text-[#08090A]">
-																{i + 1}. {l.title}
-															</span>
-															<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[9px] text-[#6B6B67]">
-																{LESSON_TYPE_AR_LABELS[l.type] ?? l.type}
-															</span>
-														</button>
-													))}
+							{/* باقي الدروس المحفوظة في الدورة تحتها إن وُجدت دروس أخرى */}
+							{activeEditorType !== "PAGE" &&
+								units.some((u) => u.lessons.some((l) => l.id !== activeEditorLessonId)) && (
+									<div className="mt-2 flex flex-col gap-3 border-t border-[#E5E5E5] dark:border-border pt-4">
+										<span className="text-[11px] font-bold text-[#08090A] dark:text-foreground">
+											كل دروس الدورة:
+										</span>
+										{units
+											.filter((u) => u.lessons.length > 0)
+											.map((u) => (
+												<div
+													key={u.id}
+													className="flex flex-col gap-2"
+												>
+													<span className="text-[10px] font-semibold text-[#6B6B67] dark:text-muted-foreground">
+														{u.title}
+													</span>
+													<div className="flex flex-col gap-1.5">
+														{u.lessons.map((l, i) => (
+															<button
+																key={l.id}
+																type="button"
+																onClick={() => handleOpenEditLesson(l, u.title, u.id)}
+																className={cn(
+																	"flex items-center justify-between rounded-[4px] border border-[#E5E5E5] dark:border-border p-2 text-right transition-colors hover:bg-[#FAFAFA] dark:hover:bg-muted cursor-pointer",
+																	activeEditorLessonId === l.id &&
+																		"border-[#6366F1]/40 bg-[#6366F1]/5 dark:bg-[#6366F1]/15",
+																)}
+															>
+																<span className="truncate text-[11px] font-medium text-[#08090A] dark:text-foreground">
+																	{i + 1}. {l.title}
+																</span>
+																<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[9px] text-[#6B6B67] dark:text-muted-foreground">
+																	{LESSON_TYPE_AR_LABELS[l.type] ?? l.type}
+																</span>
+															</button>
+														))}
+													</div>
 												</div>
-											</div>
-										))}
-								</div>
-							)}
+											))}
+									</div>
+								)}
 						</div>
 					) : units.some((u) => u.lessons.length > 0) ||
 						Object.keys(pendingAddDrafts).length > 0 ? (
@@ -3183,8 +3489,7 @@ export function CourseBuilderStep({
 															lesson={{
 																id: `draft-${unit.id}`,
 																unitId: unit.id,
-																title:
-																	unitDraft.values.title?.trim() || "صفحة / درس بدون عنوان",
+																title: unitDraft.values.lessonTitle?.trim() || "بدون عنوان",
 																type: unitDraft.values.type,
 																description: unitDraft.values.description || null,
 																mediaSource:
@@ -3258,7 +3563,7 @@ export function CourseBuilderStep({
 								</DialogDescription>
 							</div>
 						</div>
-						<div className="flex justify-end items-center gap-2 mt-4 pt-3 border-t border-[#E5E5E5]">
+						<div className="flex justify-end items-center gap-2 mt-4 pt-3 border-t border-[#E5E5E5] dark:border-border">
 							<Button
 								type="button"
 								variant="outline"
@@ -3285,11 +3590,11 @@ export function CourseBuilderStep({
 					</DialogContent>
 				</Dialog>
 			)}
-			{/* سايدشيت المستلزمات — ينزلق بسلاسة في الجنب الأيسر لباني المحتوى داخل نافذة الدورة دون أن تختفي الدورة أبداً */}
-			{effectiveActiveSuppliesLesson && (
+			{/* سايدشيت المستلزمات الاحتياطي عندما يُستدعى المكون منفردًا خارج CourseDialog */}
+			{externalActiveSuppliesLesson === undefined && effectiveActiveSuppliesLesson && (
 				<aside
 					aria-label="إعداد مواد الخدمة والمخزون للدرس"
-					className="absolute inset-y-0 left-0 z-40 w-[520px] max-w-[calc(100%-340px)] border-r border-[#E5E5E5] dark:border-border bg-white dark:bg-card shadow-2xl flex flex-col overflow-hidden animate-in fade-in-0 slide-in-from-left duration-200"
+					className="absolute inset-y-0 right-0 z-40 w-[380px] max-w-[90%] border-l border-[#E5E5E5] dark:border-border bg-white dark:bg-card shadow-2xl flex flex-col overflow-hidden animate-in fade-in-0 slide-in-from-right duration-200"
 					dir="rtl"
 				>
 					<LessonSuppliesPanel

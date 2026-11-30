@@ -290,8 +290,12 @@ export const useCourseContent = (courseId: string | null) => {
 	});
 
 	return {
-		addUnit: async (title: string, customCourseId?: string) => {
-			const promise = addUnit.mutateAsync({ title, courseId: customCourseId });
+		addUnit: async (
+			title: string,
+			customCourseId?: string,
+			lessons?: RestoredLessonInput[],
+		) => {
+			const promise = addUnit.mutateAsync({ title, courseId: customCourseId, lessons });
 			toast.promise(promise, {
 				loading: "جارٍ إضافة الوحدة...",
 				success: "تمت إضافة الوحدة",

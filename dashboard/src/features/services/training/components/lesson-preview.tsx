@@ -1,3 +1,8 @@
+import type {
+	LessonContentItem,
+	LessonResponse,
+	LessonType,
+} from "@sanad/contracts/runtime/server/training/training.type";
 import { parseQuizContent } from "@sanad/contracts/runtime/server/training/training.type";
 import {
 	IconAlignRight,
@@ -13,11 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { getFileUrl } from "@/lib/file-url";
 import { cn } from "@/lib/utils";
-import type {
-	LessonContentItem,
-	LessonResponse,
-	LessonType,
-} from "@sanad/contracts/runtime/server/training/training.type";
+import { extractCleanTitle } from "../utils/lesson";
 import { CoursePageContent } from "./course-page-content";
 
 const TYPE_META: Record<LessonType, { label: string; Icon: typeof IconAlignRight }> = {
@@ -59,11 +60,7 @@ function mediaHref(lesson: LessonResponse): string | null {
 	return getFileUrl(lesson.mediaKey) ?? lesson.mediaUrl?.trim() ?? null;
 }
 
-const fileName = (key: string | null | undefined) =>
-	key
-		?.split("/")
-		.pop()
-		?.replace(/^[\w-]{8,}_/, "") ?? "المستند";
+const fileName = (key: string | null | undefined) => extractCleanTitle(key, "المستند");
 
 // إطار العارض الموحّد — نفس هوية بقية واجهات النظام: حدّ وزوايا وشريط علوي خفيف.
 // كل أنواع المعاينة (مستند/فيديو/صوت) تُعرض داخله فيبدو المحتوى جزءًا من النظام لا عنصرًا خامًا.
@@ -81,7 +78,11 @@ function ViewerFrame({
 	return (
 		<div className="overflow-hidden rounded-lg border border-border bg-card">
 			<div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
-				<span className="min-w-0 truncate text-[11px] font-medium text-muted-foreground">
+				<span
+					dir="auto"
+					title={label}
+					className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground text-right"
+				>
 					{label}
 				</span>
 				{href && (
@@ -138,7 +139,13 @@ function SingleLessonBody({
 			trimmed.startsWith('{"version":1,"pages":') ||
 			trimmed.startsWith("[");
 		return (
-			<div className="rounded-lg border border-border bg-background px-3 py-2.5 text-[12px] leading-6 text-foreground/85">
+			<div
+				className={cn(
+					"text-[12px] leading-6 text-foreground/85",
+					lesson.type !== "PAGE" &&
+						"rounded-lg border border-border bg-background px-3 py-2.5",
+				)}
+			>
 				{isRichBlocks ? (
 					<CoursePageContent
 						content={trimmed}
@@ -212,9 +219,9 @@ function SingleLessonBody({
 			>
 				{isPdf ? (
 					<iframe
-						src={`${href}#toolbar=0&view=FitH`}
+						src={`${href}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
 						title={lesson.title}
-						className="h-[340px] w-full bg-muted/30"
+						className="h-[420px] w-full overflow-hidden border-0 bg-muted/30"
 					/>
 				) : (
 					// امتداد غير قابل للتضمين — بطاقة ملف بالهوية نفسها
@@ -287,9 +294,11 @@ function SingleLessonBody({
 export function LessonContentsPreview({
 	lesson,
 	preferredPageId,
+	contentOnly = false,
 }: {
 	lesson: LessonResponse;
 	preferredPageId?: string | null;
+	contentOnly?: boolean;
 }) {
 	const contents = lesson.contents;
 	if (!contents?.length) {
@@ -311,10 +320,20 @@ export function LessonContentsPreview({
 					title: content.title || `محتوى ${index + 1}`,
 				} as LessonResponse & LessonContentItem;
 				const { Icon } = TYPE_META[content.type] ?? TYPE_META.TEXT;
+				if (contentOnly) {
+					return (
+						<div key={content.id}>
+							<SingleLessonBody
+								lesson={resource}
+								preferredPageId={preferredPageId}
+							/>
+						</div>
+					);
+				}
 				return (
 					<article
 						key={content.id}
-						className="rounded-md border border-[#E5E5E5] bg-white p-2.5"
+						className="rounded-md border border-[#E5E5E5] dark:border-border bg-white dark:bg-card p-2.5"
 					>
 						<div className="mb-2 flex items-center gap-2">
 							<Icon className="size-3.5 shrink-0 text-primary" />
@@ -354,6 +373,15 @@ export function LessonPreview({
 	const meta = TYPE_META[lesson.type] ?? TYPE_META.TEXT;
 	const duration = formatDuration(lesson.durationSeconds);
 	const { Icon } = meta;
+	if (lesson.type === "PAGE") {
+		return (
+			<LessonContentsPreview
+				lesson={lesson}
+				preferredPageId={preferredPageId}
+				contentOnly
+			/>
+		);
+	}
 
 	return (
 		<div className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-3">
@@ -388,6 +416,7 @@ export function LessonPreview({
 			<LessonContentsPreview
 				lesson={lesson}
 				preferredPageId={preferredPageId}
+				contentOnly={!lesson.contents || lesson.contents.length <= 1}
 			/>
 		</div>
 	);

@@ -22,6 +22,17 @@ logger.warn = (message, options) => {
 
 export default defineConfig(({ mode }) => ({
   customLogger: logger,
+  esbuild: {
+    // منع tsconfck داخل vite:esbuild من فحص tsconfig.json في كل مجلد فرعي على ويندوز (يتجنب خطأ UNKNOWN -4094)
+    tsconfigRaw: JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        jsx: "react-jsx",
+        verbatimModuleSyntax: true,
+        useDefineForClassFields: true,
+      },
+    }),
+  },
   resolve: {
     alias: [
       {
@@ -31,6 +42,22 @@ export default defineConfig(({ mode }) => ({
       {
         find: "@/server",
         replacement: fileURLToPath(new URL("./contracts/types/src/server", import.meta.url)),
+      },
+      {
+        find: "@sanad/contracts/types",
+        replacement: fileURLToPath(new URL("./contracts/types/src", import.meta.url)),
+      },
+      {
+        find: "@sanad/contracts/runtime",
+        replacement: fileURLToPath(new URL("./contracts/runtime", import.meta.url)),
+      },
+      {
+        find: "@sanad/contracts",
+        replacement: fileURLToPath(new URL("./contracts/src", import.meta.url)),
+      },
+      {
+        find: "@",
+        replacement: fileURLToPath(new URL("./src", import.meta.url)),
       },
     ],
   },
@@ -58,7 +85,10 @@ export default defineConfig(({ mode }) => ({
        *
 		 * ولا خسارة في تجاهلها: لا أحد يحرّرها يدويًا.
        */
-      ignored: ["**/.tanstack/**", "**/.output/**"],
+      usePolling: true,
+      interval: 1000,
+      binaryInterval: 1500,
+      ignored: ["**/.tanstack/**", "**/.output/**", "**/node_modules/**", "**/contracts/**"],
     },
   },
   plugins: [

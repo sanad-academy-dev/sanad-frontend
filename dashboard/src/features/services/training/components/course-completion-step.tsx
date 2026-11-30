@@ -1,3 +1,7 @@
+import type {
+	CourseDetailResponse,
+	ReEnrollMode,
+} from "@sanad/contracts/runtime/server/training/training.type";
 import {
 	IconAward,
 	IconBook,
@@ -13,7 +17,6 @@ import {
 	IconWorld,
 } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
-
 import { Field, FieldContent, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -22,7 +25,6 @@ import { CertificatePreviewDialog } from "@/features/services/training/component
 import { useCompletionSettings } from "@/features/services/training/hooks/use-completion-settings";
 import { useUpdateCourse } from "@/features/services/training/hooks/use-courses";
 import { cn } from "@/lib/utils";
-import type { CourseDetailResponse, ReEnrollMode } from "@sanad/contracts/runtime/server/training/training.type";
 
 type Settings = {
 	certificateEnabled: boolean;
@@ -443,7 +445,7 @@ export function CourseCompletionStep({
 							className={cn(
 								"flex flex-col justify-between gap-3 rounded-xl border p-3 text-right transition-all cursor-pointer min-h-[88px]",
 								accessType === "PUBLIC"
-									? "border-[#22c55e] bg-[#f0fdf4] dark:bg-emerald-950/20 shadow-2xs ring-1 ring-[#22c55e]/20"
+									? "border-primary bg-primary/10 dark:bg-primary/15 shadow-2xs ring-1 ring-primary/20"
 									: "border-border/80 bg-background hover:border-foreground/20 hover:bg-muted/20",
 							)}
 						>
@@ -451,7 +453,7 @@ export function CourseCompletionStep({
 								<IconWorld
 									className={cn(
 										"size-5",
-										accessType === "PUBLIC" ? "text-[#16a34a]" : "text-muted-foreground",
+										accessType === "PUBLIC" ? "text-primary" : "text-muted-foreground",
 									)}
 								/>
 							</div>
@@ -470,7 +472,7 @@ export function CourseCompletionStep({
 							className={cn(
 								"flex flex-col justify-between gap-3 rounded-xl border p-3 text-right transition-all cursor-pointer min-h-[88px]",
 								accessType === "ENROLLED"
-									? "border-[#22c55e] bg-[#f0fdf4] dark:bg-emerald-950/20 shadow-2xs ring-1 ring-[#22c55e]/20"
+									? "border-primary bg-primary/10 dark:bg-primary/15 shadow-2xs ring-1 ring-primary/20"
 									: "border-border/80 bg-background hover:border-foreground/20 hover:bg-muted/20",
 							)}
 						>
@@ -478,7 +480,7 @@ export function CourseCompletionStep({
 								<IconUsers
 									className={cn(
 										"size-5",
-										accessType === "ENROLLED" ? "text-[#16a34a]" : "text-muted-foreground",
+										accessType === "ENROLLED" ? "text-primary" : "text-muted-foreground",
 									)}
 								/>
 							</div>
@@ -497,7 +499,7 @@ export function CourseCompletionStep({
 							className={cn(
 								"flex flex-col justify-between gap-3 rounded-xl border p-3 text-right transition-all cursor-pointer min-h-[88px]",
 								accessType === "PRIVATE"
-									? "border-[#22c55e] bg-[#f0fdf4] dark:bg-emerald-950/20 shadow-2xs ring-1 ring-[#22c55e]/20"
+									? "border-primary bg-primary/10 dark:bg-primary/15 shadow-2xs ring-1 ring-primary/20"
 									: "border-border/80 bg-background hover:border-foreground/20 hover:bg-muted/20",
 							)}
 						>
@@ -505,7 +507,7 @@ export function CourseCompletionStep({
 								<IconLock
 									className={cn(
 										"size-5",
-										accessType === "PRIVATE" ? "text-[#16a34a]" : "text-muted-foreground",
+										accessType === "PRIVATE" ? "text-primary" : "text-muted-foreground",
 									)}
 								/>
 							</div>

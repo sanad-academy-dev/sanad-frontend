@@ -439,8 +439,10 @@ export function ClassroomOverviewTab({
 								</span>
 							</div>
 							<p className="text-[11px] text-muted-foreground mt-0.5 text-right">
-								{classroom.category || "عام"} • {classroom.ageGroup || "جميع الأعمار"} •{" "}
-								{modeConfig.label}
+								{(typeof classroom.category === "object"
+									? (classroom.category as { name?: string })?.name
+									: classroom.category) || "عام"}{" "}
+								• {classroom.ageGroup || "جميع الأعمار"} • {modeConfig.label}
 							</p>
 						</div>
 					</div>
@@ -728,7 +730,13 @@ export function ClassroomOverviewTab({
 										<span>المرحلة الدراسية</span>
 									</div>
 									<span className="font-semibold text-foreground text-start">
-										{classroom.academicStage || classroom.classification || "غير محددة"}
+										{(typeof classroom.academicStage === "object"
+											? (classroom.academicStage as { name?: string })?.name
+											: classroom.academicStage) ||
+											(typeof classroom.classification === "object"
+												? (classroom.classification as { name?: string })?.name
+												: classroom.classification) ||
+											"غير محددة"}
 									</span>
 								</div>
 
@@ -739,7 +747,9 @@ export function ClassroomOverviewTab({
 										<span>المسار</span>
 									</div>
 									<span className="font-semibold text-foreground text-start">
-										{classroom.classification || "عام"}
+										{(typeof classroom.classification === "object"
+											? (classroom.classification as { name?: string })?.name
+											: classroom.classification) || "عام"}
 									</span>
 								</div>
 

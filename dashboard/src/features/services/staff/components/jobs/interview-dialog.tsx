@@ -2,18 +2,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
 	IconArrowLeft,
 	IconBuilding,
+	IconBriefcase,
 	IconInfoCircle,
 	IconShare3,
 	IconVideo,
 	IconX,
 } from "@tabler/icons-react";
+import { format } from "date-fns";
+import { arSA } from "date-fns/locale";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
-import { DateField } from "@/components/common/date-field";
 import { FieldLabel } from "@/components/common/field-label";
 import { buildTimeOptions } from "@/components/common/time-select";
+import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError } from "@/components/ui/field";
 import {
@@ -123,6 +126,7 @@ function TimeDropdown({
 export function InterviewDialog({
 	candidate,
 	candidates,
+	jobTitle,
 	onClose,
 	onStartCall,
 }: {
@@ -130,6 +134,7 @@ export function InterviewDialog({
 	candidate: BoardCandidate | null;
 	// خيارات قائمة «المرشح»
 	candidates: BoardCandidate[];
+	jobTitle: string;
 	onClose: () => void;
 	// مقابلة «عبر اتصال» تنتقل مباشرة إلى شاشة الاستعداد للمكالمة
 	onStartCall?: (candidate: BoardCandidate) => void;
@@ -224,8 +229,8 @@ export function InterviewDialog({
 		>
 			<DialogContent
 				showCloseButton={false}
-				// مقاس الفيجما 775×1131 بحاشية 16px — والتذييل مثبّت أسفل الحوار
-				className="flex h-[1131px] max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden rounded-[8px] p-4 sm:max-w-[775px]"
+				// نافذة جانبية بمقاس التصميم المرجعي، مع تثبيت الأزرار أسفلها
+				className="flex h-[calc(100vh-2rem)] max-h-[700px] w-[432px] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden rounded-[8px] p-4 sm:max-w-[432px]"
 			>
 				{/* الترويسة: العنوان يمينًا وزر الإغلاق يسارًا */}
 				<div className="flex h-[44px] shrink-0 items-center justify-between border-b-[0.75px] border-[#E5E5E5]">
@@ -246,17 +251,56 @@ export function InterviewDialog({
 					onSubmit={handleSubmit(onSubmit)}
 					className="flex min-h-0 flex-1 flex-col gap-4 pt-4"
 				>
-					{/* عنوان القسم يمينًا وأيقونة المساعدة يسارًا */}
+					{/* المرشح والوظيفة — تظهر حالة تحميل رمادية عند عدم اختيار مرشح */}
+					<section className="space-y-2 rounded-[8px] border-[0.75px] border-[#E5E5E5] p-3">
+						<div className="flex items-center gap-2 text-[13px] font-semibold text-[#1A1A18]">
+							<IconBriefcase className="size-4 text-[#6B6B67]" />
+							<span>المرشح والوظيفة</span>
+						</div>
+						{selected ? (
+							<div className="space-y-2 rounded-[6px] border-[0.75px] border-[#E5E5E5] p-2.5">
+								<div className="flex items-center gap-2.5">
+									<div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F0F0F0] text-[13px] font-semibold text-[#6B6B67]">
+										{selected.name.trim().charAt(0)}
+									</div>
+									<div className="min-w-0">
+										<p className="truncate text-[12px] font-semibold text-[#08090A]">{selected.name}</p>
+										<p className="text-[10px] text-[#9B9B9D]">{selected.stageLabel}</p>
+									</div>
+								</div>
+								<div className="rounded-[5px] border-s-2 border-[#E5E5E5] bg-[#FAFAFA] p-2">
+									<p className="text-[10px] text-[#9B9B9D]">الوظيفة المتقدم إليها</p>
+									<p className="text-[11px] font-medium text-[#08090A]">{jobTitle || "الوظيفة"}</p>
+									<p className="font-mono text-[9px] text-[#9B9B9D]">{selected.jobCode}</p>
+								</div>
+							</div>
+						) : (
+							<div className="space-y-2 rounded-[6px] border-[0.75px] border-[#E5E5E5] p-2.5" aria-label="جاري تحميل بيانات المرشح">
+								<div className="flex items-center gap-2.5">
+									<div className="size-9 animate-pulse rounded-full bg-[#E5E5E5]" />
+									<div className="flex-1 space-y-1.5">
+										<div className="h-3 w-2/5 animate-pulse rounded bg-[#E5E5E5]" />
+										<div className="h-2.5 w-1/4 animate-pulse rounded bg-[#EEEEEE]" />
+									</div>
+								</div>
+								<div className="space-y-1.5 rounded-[5px] border-s-2 border-[#E5E5E5] p-2">
+									<div className="h-2.5 w-1/3 animate-pulse rounded bg-[#EEEEEE]" />
+									<div className="h-3 w-3/5 animate-pulse rounded bg-[#E5E5E5]" />
+								</div>
+							</div>
+						)}
+					</section>
+
 					<div className="flex items-start justify-between">
 						<span className="text-[14px] font-bold tracking-[-0.4492px] text-[#1A1A18]">
-							تفاصيل الوظيفة
+							معلومات المقابلة
 						</span>
 						<IconInfoCircle className="size-[18px] shrink-0 text-[#9B9B9D]" />
 					</div>
 
 					<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
 						{/* تاريخ المقابلة (يمين) · المنطقة الزمنية (يسار) */}
-						<div className="flex items-start gap-3">
+						<div className="flex flex-col gap-3">
 							<Controller
 								name="date"
 								control={control}
@@ -270,15 +314,18 @@ export function InterviewDialog({
 												تاريخ المقابلة
 											</span>
 										</FieldLabel>
-										{/* منتقي التاريخ المشترك في السيستم (Popover + Calendar) */}
-										<DateField
-											value={field.value}
-											onChange={field.onChange}
-											placeholder="اختر تاريخ المقابلة"
-											invalid={!!errors.date}
-											triggerDisabled={isSubmitting}
-											className={cn(CONTROL, "justify-between")}
-										/>
+										<div className="w-full rounded-[4px] border-[0.75px] border-[#E5E5E5] bg-white p-1.5">
+											<Calendar
+												mode="single"
+												locale={arSA}
+												weekStartsOn={1}
+												selected={field.value ? new Date(`${field.value}T00:00:00`) : undefined}
+												onSelect={(date) => date && field.onChange(format(date, "yyyy-MM-dd"))}
+												className="w-full p-1 [--cell-size:--spacing(7)]"
+												classNames={{ weekday: "flex-1 text-[10px] font-normal text-muted-foreground", day: "group/day relative aspect-square h-full w-full rounded-full p-0 text-center" }}
+											/>
+											{field.value && <p className="border-t border-[#E5E5E5] px-2 pt-1 text-[10px] text-[#6B6B67]">الموعد المحدد: {format(new Date(`${field.value}T00:00:00`), "d MMMM yyyy", { locale: arSA })}</p>}
+										</div>
 										<FieldError errors={[errors.date]} />
 									</Field>
 								)}

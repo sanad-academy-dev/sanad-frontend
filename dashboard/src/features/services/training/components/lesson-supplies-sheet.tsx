@@ -1,7 +1,7 @@
 import {
-	IconArrowLeft,
 	IconCheck,
 	IconChevronDown,
+	IconChevronsLeft,
 	IconFilter,
 	IconMinus,
 	IconPlus,
@@ -63,7 +63,7 @@ function QuantityStepper({
 }) {
 	return (
 		<div
-			className="flex items-center gap-1 rounded-[4px] border border-[#E5E5E5] bg-white px-1.5 py-1"
+			className="flex items-center gap-1 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-1.5 py-1 shrink-0"
 			dir="rtl"
 		>
 			<button
@@ -73,7 +73,7 @@ function QuantityStepper({
 			>
 				<IconMinus className="size-3" />
 			</button>
-			<span className="w-5 text-center text-xs font-semibold tabular-nums text-[#08090A]">
+			<span className="w-5 text-center text-xs font-semibold tabular-nums text-[#08090A] dark:text-foreground">
 				{value.toString().padStart(2, "0")}
 			</span>
 			<button
@@ -122,12 +122,12 @@ function CategoryFilterPopover({
 				className="w-60 p-0 z-[100]"
 				dir="rtl"
 			>
-				<div className="border-b border-[#F0F0F0] p-2">
+				<div className="border-b border-[#F0F0F0] dark:border-border p-2">
 					<input
 						placeholder="فلترة حسب الفئة..."
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
-						className="w-full text-xs rounded border border-[#E5E5E5] px-2 py-1 outline-none text-right"
+						className="w-full text-xs rounded border border-[#E5E5E5] dark:border-border bg-transparent px-2 py-1 outline-none text-right dark:text-foreground"
 					/>
 				</div>
 				<div className="max-h-60 overflow-y-auto p-1 text-xs">
@@ -204,7 +204,7 @@ function SupplyItemRow({
 
 	return (
 		<div
-			className="flex items-center gap-2 rounded-[4px] border border-[#E5E5E5] bg-white p-2"
+			className="flex items-center gap-1.5 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card p-2"
 			dir="rtl"
 		>
 			<button
@@ -230,26 +230,26 @@ function SupplyItemRow({
 				<PopoverTrigger asChild>
 					<button
 						type="button"
-						className="flex flex-1 items-center justify-between rounded-[4px] border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs text-[#08090A] hover:border-primary/50 cursor-pointer min-w-0"
+						className="flex flex-1 items-center justify-between rounded-[4px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-2.5 py-1.5 text-xs text-[#08090A] dark:text-foreground hover:border-primary/50 cursor-pointer min-w-0"
 					>
 						<span
 							className={cn(
 								"truncate text-right",
-								!selected && !item.customName && "text-[#9B9B9D]",
+								!selected && !item.customName && "text-[#9B9B9D] dark:text-muted-foreground",
 							)}
 						>
-							{selected?.name || item.customName || "ابحث عن باسم المستلزم أو منتج"}
+							{selected?.name || item.customName || "ابحث باسم المستلزم أو منتج"}
 						</span>
 						<IconChevronDown className="size-3.5 text-[#9B9B9D] shrink-0 ms-1.5" />
 					</button>
 				</PopoverTrigger>
 				<PopoverContent
 					align="end"
-					className="w-[340px] sm:w-[380px] p-0 shadow-xl border border-[#E5E5E5] bg-white rounded-[6px] z-[100]"
+					className="w-[310px] sm:w-[345px] p-0 shadow-xl border border-[#E5E5E5] dark:border-border bg-white dark:bg-popover rounded-[6px] z-[100]"
 					dir="rtl"
 				>
 					{/* إضافة منتج جديد */}
-					<div className="border-b border-[#F0F0F0] p-2 bg-[#FAFAFA]">
+					<div className="border-b border-[#F0F0F0] dark:border-border p-2 bg-[#FAFAFA] dark:bg-muted/40">
 						<button
 							type="button"
 							onClick={() => {
@@ -266,7 +266,7 @@ function SupplyItemRow({
 									}
 								}
 							}}
-							className="flex w-full items-center gap-1.5 rounded-[4px] px-2 py-1 text-xs font-semibold text-[#08090A] hover:bg-white cursor-pointer transition-colors"
+							className="flex w-full items-center gap-1.5 rounded-[4px] px-2 py-1 text-xs font-semibold text-[#08090A] dark:text-foreground hover:bg-white dark:hover:bg-card cursor-pointer transition-colors"
 						>
 							<IconPlus className="size-3.5 text-primary" />
 							<span>إضافة منتج جديد</span>
@@ -274,14 +274,14 @@ function SupplyItemRow({
 					</div>
 
 					{/* حقل البحث والفلترة */}
-					<div className="flex items-center gap-2 border-b border-[#F0F0F0] p-2">
-						<div className="flex flex-1 items-center gap-1.5 rounded-[4px] border border-[#E5E5E5] bg-white px-2 py-1">
+					<div className="flex items-center gap-2 border-b border-[#F0F0F0] dark:border-border p-2">
+						<div className="flex flex-1 items-center gap-1.5 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-2 py-1">
 							<IconSearch className="size-3.5 text-[#9B9B9D] shrink-0" />
 							<input
 								value={search}
 								onChange={(e) => setSearch(e.target.value)}
 								placeholder="ابحث، للمنتج..."
-								className="w-full text-xs bg-transparent outline-none border-0 p-0 text-right"
+								className="w-full text-xs bg-transparent outline-none border-0 p-0 text-right dark:text-foreground"
 							/>
 						</div>
 						<CategoryFilterPopover
@@ -291,7 +291,7 @@ function SupplyItemRow({
 					</div>
 
 					{/* قائمة العناصر */}
-					<div className="max-h-64 overflow-y-auto p-1 divide-y divide-[#F5F5F5]">
+					<div className="max-h-64 overflow-y-auto p-1 divide-y divide-[#F5F5F5] dark:divide-border/50">
 						{isLoading ? (
 							<Spinner
 								containerClassName="py-4 min-h-0"
@@ -315,8 +315,8 @@ function SupplyItemRow({
 											setComboboxOpen(false);
 										}}
 										className={cn(
-											"flex w-full items-center justify-between gap-3 px-3 py-2 text-right hover:bg-[#F9FAFB] cursor-pointer transition-colors",
-											isSelected && "bg-[#F3F4F6]",
+											"flex w-full items-center justify-between gap-3 px-3 py-2 text-right hover:bg-[#F9FAFB] dark:hover:bg-muted/50 cursor-pointer transition-colors",
+											isSelected && "bg-[#F3F4F6] dark:bg-muted",
 										)}
 									>
 										<div className="flex items-center gap-2.5 min-w-0">
@@ -325,16 +325,16 @@ function SupplyItemRow({
 													"flex size-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors",
 													isSelected
 														? "border-primary bg-primary text-white"
-														: "border-[#D4D4D8] bg-white",
+														: "border-[#D4D4D8] dark:border-border bg-white dark:bg-card",
 												)}
 											>
 												{isSelected && <IconCheck className="size-3 stroke-[3]" />}
 											</div>
 											<div className="flex flex-col text-right min-w-0">
-												<span className="truncate text-xs font-semibold text-[#08090A]">
+												<span className="truncate text-xs font-semibold text-[#08090A] dark:text-foreground">
 													{prod.name}
 												</span>
-												<span className="text-[10px] text-[#6B6B67] tabular-nums">
+												<span className="text-[10px] text-[#6B6B67] dark:text-muted-foreground tabular-nums">
 													{formatMoney(prod.price)} · متوفر
 												</span>
 											</div>
@@ -377,9 +377,10 @@ export function LessonSuppliesPanel({
 
 	// دمج منتجات المخزون مع الافتراضية إذا كان المخزون فارغًا
 	const allInventory = useMemo(() => {
-		const source = inventory && inventory.length > 0
-			? inventory
-			: (DEFAULT_FALLBACK_SUPPLIES as unknown as InventoryResponse[]);
+		const source =
+			inventory && inventory.length > 0
+				? inventory
+				: (DEFAULT_FALLBACK_SUPPLIES as unknown as InventoryResponse[]);
 		return source.map(({ id, name, price, category }) => ({
 			id,
 			name,
@@ -432,45 +433,51 @@ export function LessonSuppliesPanel({
 	};
 
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: Ctrl+Enter save shortcut inside supplies panel
 		<div
 			dir="rtl"
+			onKeyDown={(e) => {
+				if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+					e.preventDefault();
+					handleSave();
+				}
+			}}
 			className={cn(
 				"flex h-full w-full flex-col overflow-hidden bg-white dark:bg-card text-right",
 				className,
 			)}
 		>
-			{/* 1. Header — إعداد مواد الخدمة والمخزون مع زر العودة */}
-			<div className="flex items-center justify-between gap-2 border-b border-[#E5E5E5] dark:border-border px-4 py-3 bg-[#FAFAFA] dark:bg-muted/40 shrink-0">
-				<div className="flex items-center gap-2">
-					<button
-						type="button"
-						onClick={onClose}
-						aria-label="رجوع"
-						className="flex size-7 items-center justify-center rounded-full bg-[#EDEDED] dark:bg-muted hover:bg-[#E5E5E5] dark:hover:bg-muted/80 text-[#08090A] dark:text-foreground transition-colors cursor-pointer"
-					>
-						<IconArrowLeft className="size-4" />
-					</button>
-					<h2 className="text-sm font-bold text-[#08090A] dark:text-foreground">
+			{/* 1. Header — إعداد مواد الخدمة والمخزون مع زر الطي الدائري كما في التصميم */}
+			<div className="flex items-center justify-between gap-2 border-b border-[#E5E5E5] dark:border-border px-3.5 py-2.5 bg-[#FAFAFA] dark:bg-muted/40 shrink-0">
+				<div className="flex min-w-0 flex-col">
+					<h2 className="text-[13px] font-bold text-[#08090A] dark:text-foreground truncate">
 						إعداد مواد الخدمة والمخزون
 					</h2>
+					<span className="text-[10px] text-muted-foreground truncate">{lessonTitle}</span>
 				</div>
-				<span className="text-[11px] text-muted-foreground truncate max-w-[180px]">
-					{lessonTitle}
-				</span>
+				<button
+					type="button"
+					onClick={onClose}
+					aria-label="طي وإغلاق لوحة المستلزمات"
+					title="إغلاق"
+					className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[#E5E5E5] dark:border-border bg-white dark:bg-muted hover:bg-[#EDEDED] dark:hover:bg-muted/80 text-[#08090A] dark:text-foreground transition-colors cursor-pointer"
+				>
+					<IconChevronsLeft className="size-4" />
+				</button>
 			</div>
 
 			{/* 2. Subheader — إعدادات المستلزمات وأزرار الإضافة والتوليد */}
-			<div className="flex items-center justify-between border-b border-[#F0F0F0] dark:border-border px-4 py-2.5 bg-white dark:bg-card shrink-0">
+			<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0F0F0] dark:border-border px-3.5 py-2.5 bg-white dark:bg-card shrink-0">
 				<span className="text-xs font-bold text-[#08090A] dark:text-foreground">
 					إعدادات المستلزمات
 				</span>
-				<div className="flex items-center gap-2">
+				<div className="flex items-center gap-1.5">
 					<Button
 						type="button"
 						size="sm"
 						variant="outline"
 						onClick={handleAiGenerate}
-						className="h-7 px-2.5 text-[11px] font-medium text-[#4F46E5] dark:text-indigo-400 border-[#D4D4F0] dark:border-indigo-900/40 hover:bg-primary/5 gap-1 rounded-[4px] cursor-pointer"
+						className="h-7 px-2 text-[10.5px] font-medium text-[#4F46E5] dark:text-indigo-400 border-[#D4D4F0] dark:border-indigo-900/40 hover:bg-primary/5 gap-1 rounded-[4px] cursor-pointer"
 					>
 						<IconSparkles className="size-3.5" />
 						<span>توليد مستلزمات بالـ AI</span>
@@ -480,7 +487,7 @@ export function LessonSuppliesPanel({
 						size="sm"
 						variant="outline"
 						onClick={addItem}
-						className="h-7 px-2.5 text-[11px] font-medium text-[#08090A] dark:text-foreground border-[#E5E5E5] dark:border-border hover:bg-[#F9FAFB] dark:hover:bg-muted gap-1 rounded-[4px] cursor-pointer"
+						className="h-7 px-2 text-[10.5px] font-medium text-[#08090A] dark:text-foreground border-[#E5E5E5] dark:border-border hover:bg-[#F9FAFB] dark:hover:bg-muted gap-1 rounded-[4px] cursor-pointer"
 					>
 						<IconPlus className="size-3.5" />
 						<span>إضافة عنصر</span>
