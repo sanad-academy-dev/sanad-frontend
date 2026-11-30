@@ -17,9 +17,9 @@ import {
 } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { Stats } from "@/components/common/stats";
+import type { StatItem } from "@/features/dashboard/types/dashboard.types";
 import { useStudentAttendance } from "@/features/services/attendance/hooks/use-student-attendance";
 import { LEARNING_MODES } from "@/features/services/classrooms/data/constants";
-import type { StatItem } from "@/features/dashboard/types/dashboard.types";
 import { cn } from "@/lib/utils";
 import type { ClassroomResponse, LearningMode } from "@/server/classrooms/classrooms.type";
 
@@ -338,14 +338,26 @@ export function ClassroomStatsTab({ classroom }: ClassroomStatsTabProps) {
 						label="فئة الفصل"
 						icon={<IconCategory className="size-3.5" />}
 					>
-						<span>{classroom.category || "غير محدد"}</span>
+						<span>
+							{(typeof classroom.category === "object"
+								? (classroom.category as { name?: string })?.name
+								: classroom.category) || "غير محدد"}
+						</span>
 					</InfoField>
 
 					<InfoField
 						label="المرحلة الدراسية"
 						icon={<IconCalendarEvent className="size-3.5" />}
 					>
-						<span>{classroom.academicStage || classroom.classification || "غير محددة"}</span>
+						<span>
+							{(typeof classroom.academicStage === "object"
+								? (classroom.academicStage as { name?: string })?.name
+								: classroom.academicStage) ||
+								(typeof classroom.classification === "object"
+									? (classroom.classification as { name?: string })?.name
+									: classroom.classification) ||
+								"غير محددة"}
+						</span>
 					</InfoField>
 
 					<InfoField
@@ -361,7 +373,11 @@ export function ClassroomStatsTab({ classroom }: ClassroomStatsTabProps) {
 						label="تصنيف الفصل"
 						icon={<IconTag className="size-3.5" />}
 					>
-						<span className="font-mono text-xs">{classroom.classification || "عام"}</span>
+						<span className="font-mono text-xs">
+							{(typeof classroom.classification === "object"
+								? (classroom.classification as { name?: string })?.name
+								: classroom.classification) || "عام"}
+						</span>
 					</InfoField>
 
 					<InfoField

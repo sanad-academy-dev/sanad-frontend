@@ -4,6 +4,8 @@ import type { PartialBlock } from "@blocknote/core";
 import {
 	IconAlertCircle,
 	IconCheck,
+	IconCopy,
+	IconDots,
 	IconFileText,
 	IconPlus,
 	IconTrash,
@@ -13,6 +15,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/common/spinner";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 export type EditorPage = {
@@ -31,7 +41,7 @@ type BlockNoteEditorComponent =
 
 const EMPTY_DOCUMENT: PartialBlock[] = [{ type: "paragraph" }];
 
-function newPage(title = "صفحة جديدة"): EditorPage {
+function newPage(title = ""): EditorPage {
 	return {
 		id: `page-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 		title,
@@ -115,7 +125,7 @@ function normalizeLegacyContent(value: unknown): PartialBlock[] {
 }
 
 export function readPages(initialContent?: string | null): EditorPage[] {
-	if (!initialContent) return [newPage("الصفحة الأولى")];
+	if (!initialContent) return [newPage()];
 	try {
 		const parsed: unknown = JSON.parse(initialContent);
 		if (
@@ -129,14 +139,14 @@ export function readPages(initialContent?: string | null): EditorPage[] {
 			if (pages.length) {
 				return pages.map((page, index) => ({
 					id: page.id || `page-${index + 1}`,
-					title: page.title || `الصفحة ${index + 1}`,
+					title: typeof page.title === "string" ? page.title : `الصفحة ${index + 1}`,
 					content: normalizeLegacyContent(page.content),
 				}));
 			}
 		}
-		return [{ ...newPage("الصفحة الأولى"), content: normalizeLegacyContent(parsed) }];
+		return [{ ...newPage(), content: normalizeLegacyContent(parsed) }];
 	} catch {
-		return [{ ...newPage("الصفحة الأولى"), content: normalizeLegacyContent(initialContent) }];
+		return [{ ...newPage(), content: normalizeLegacyContent(initialContent) }];
 	}
 }
 
@@ -146,7 +156,7 @@ export function serializePages(pages: EditorPage[]): string {
 }
 
 export function createInitialPageContent(): string {
-	return serializePages([newPage("الصفحة الأولى")]);
+	return serializePages([newPage()]);
 }
 
 function blockHasContent(block: PartialBlock): boolean {
@@ -168,13 +178,18 @@ function blockHasContent(block: PartialBlock): boolean {
 }
 
 function hasMeaningfulPageContent(pages: EditorPage[]): boolean {
-	return pages.length > 1 || pages.some((page) => page.content.some(blockHasContent));
+	return (
+		pages.length > 1 ||
+		pages.some((page) => Boolean(page.title.trim() || page.content.some(blockHasContent)))
+	);
 }
 
 interface CoursePageBlocksFieldProps {
 	value?: string | null;
 	onChange: (serialized: string) => void;
 	onActivePageChange?: (pageId: string) => void;
+	showPageTitle?: boolean;
+	bodyPlaceholder?: string;
 	disabled?: boolean;
 	/** Return empty string when only a blank default paragraph remains so form validation can flag empty lessons. */
 	emitEmptyWhenBlank?: boolean;
@@ -186,6 +201,8 @@ export function CoursePageBlocksField({
 	value,
 	onChange,
 	onActivePageChange,
+	showPageTitle = false,
+	bodyPlaceholder,
 	disabled = false,
 	emitEmptyWhenBlank = true,
 	minEditorHeightClassName = "min-h-[260px]",
@@ -241,10 +258,25 @@ export function CoursePageBlocksField({
 	};
 
 	const addPage = () => {
-		const page = newPage(`الصفحة ${pages.length + 1}`);
+		const page = newPage();
 		const next = [...pages, page];
 		setPages(next);
 		setActivePageId(page.id);
+		commitPages(next);
+	};
+
+	const duplicatePage = (id: string) => {
+		const sourceIndex = pages.findIndex((page) => page.id === id);
+		if (sourceIndex === -1) return;
+		const source = pages[sourceIndex];
+		const baseTitle = source.title.trim() || `الصفحة ${sourceIndex + 1}`;
+		const copy: EditorPage = {
+			...newPage(`${baseTitle} (نسخة)`),
+			content: structuredClone(source.content),
+		};
+		const next = [...pages.slice(0, sourceIndex + 1), copy, ...pages.slice(sourceIndex + 1)];
+		setPages(next);
+		setActivePageId(copy.id);
 		commitPages(next);
 	};
 
@@ -259,106 +291,139 @@ export function CoursePageBlocksField({
 	return (
 		<div
 			className={cn(
-				"sanad-page-canvas overflow-hidden rounded-[6px] border border-[#E5E5E5] bg-white",
+				"sanad-page-canvas overflow-hidden",
+				showPageTitle
+					? "rounded-none border-0 bg-transparent"
+					: "rounded-[6px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card",
 				disabled && "pointer-events-none opacity-60",
 				className,
 			)}
 			dir="rtl"
 		>
-			{/* شريط الصفحات والإرشاد السريع */}
-			<div className="ps-[54px] pe-3 pt-2.5">
-				{pages.length === 1 ? (
-					<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEFEF] pb-2.5">
-						<p className="text-[11px] text-[#9B9B9D]">
-							اكتب{" "}
-							<kbd className="rounded bg-[#F4F4F6] px-1 py-0.5 font-mono text-[10px] text-[#6B6B67]">
-								/
-							</kbd>{" "}
-							لإدراج العناوين والقوائم والصور والجداول، أو حرّك المؤشر لليمين لظهور{" "}
-							<span className="font-medium text-[#6B6B67]">+ و ⋮⋮</span>
-						</p>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={addPage}
-							className="h-[24px] shrink-0 gap-1 rounded-[4px] border-[#E5E5E5] bg-white px-2 text-[11px] font-medium text-[#08090A] hover:bg-[#FAFAFA] cursor-pointer"
-						>
-							<IconPlus className="size-3" />
-							إضافة صفحة
-						</Button>
-					</div>
-				) : (
-					<div className="flex items-center justify-between gap-3 border-b border-[#E5E5E5]">
-						<div
-							className="flex min-w-0 items-center gap-1 overflow-x-auto"
-							role="tablist"
-							aria-label="صفحات الدرس"
-						>
-							{pages.map((page, index) => {
-								const isActive = activePage?.id === page.id;
-								return (
-									<div
-										key={page.id}
-										className={cn(
-											"group flex shrink-0 items-center gap-1 border-b-2 px-2 py-1.5 transition-colors",
-											isActive ? "border-[#6366F1]" : "border-transparent",
-										)}
-									>
-										<button
-											type="button"
-											role="tab"
-											aria-selected={isActive}
-											onClick={() => setActivePageId(page.id)}
-											className={cn(
-												"max-w-36 truncate text-[12px] cursor-pointer",
-												isActive
-													? "font-semibold text-[#4F46E5]"
-													: "text-[#6B6B67] hover:text-[#08090A]",
-											)}
-										>
-											{page.title || `الصفحة ${index + 1}`}
-										</button>
-										<button
-											type="button"
-											onClick={() => deletePage(page.id)}
-											aria-label={`حذف ${page.title}`}
-											title="حذف الصفحة"
-											className={cn(
-												"rounded p-0.5 text-[#9B9B9D] transition-opacity hover:bg-rose-50 hover:text-rose-600 cursor-pointer",
-												isActive ? "opacity-75" : "opacity-0 group-hover:opacity-75",
-											)}
-										>
-											<IconTrash className="size-3" />
-										</button>
-									</div>
-								);
-							})}
-						</div>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={addPage}
-							className="mb-1 h-[24px] shrink-0 gap-1 rounded-[4px] border-[#E5E5E5] bg-white px-2 text-[11px] font-medium text-[#08090A] hover:bg-[#FAFAFA] cursor-pointer"
-						>
-							<IconPlus className="size-3" />
-							إضافة صفحة
-						</Button>
-					</div>
-				)}
-			</div>
+			{/* عنوان الصفحة + زر الثلاث نقاط لإضافة ورؤية والتبديل بين الصفحات */}
+			{(showPageTitle || pages.length > 0) && activePage && (
+				<div
+					className={cn(
+						"flex items-center justify-between gap-2 px-4 pt-3 ps-[54px]",
+						showPageTitle ? "pe-10" : "pe-3",
+					)}
+				>
+					{showPageTitle || pages.length > 1 ? (
+						<input
+							value={activePage.title}
+							onChange={(event) => updatePage(activePage.id, { title: event.target.value })}
+							aria-label="اسم الصفحة"
+							className="sanad-page-text-input min-w-0 flex-1 border-0 bg-transparent p-0 text-[24px] font-bold leading-snug text-[#08090A] dark:text-foreground outline-none placeholder:text-[#9B9B9D]"
+							placeholder="بدون عنوان"
+						/>
+					) : (
+						<div className="flex-1" />
+					)}
 
-			{/* عنوان الصفحة الفرعية يظهر فقط عند وجود أكثر من صفحة */}
-			{pages.length > 1 && activePage && (
-				<div className="mt-3 ps-[54px] pe-4">
-					<input
-						value={activePage.title}
-						onChange={(event) => updatePage(activePage.id, { title: event.target.value })}
-						aria-label="اسم الصفحة"
-						className="sanad-page-text-input w-full border-0 bg-transparent p-0 text-[16px] font-bold text-[#08090A] outline-none placeholder:text-[#9B9B9D]"
-						placeholder="عنوان هذه الصفحة..."
-					/>
+					<DropdownMenu dir="rtl">
+						<DropdownMenuTrigger asChild>
+							<button
+								type="button"
+								aria-label="إدارة صفحات الدرس"
+								title="صفحات الدرس وإضافة صفحة جديدة"
+								className="flex h-[22px] shrink-0 items-center gap-1 rounded-[4px] border-[0.75px] border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-1.5 text-[10px] font-semibold text-[#161616] dark:text-foreground hover:border-primary/60 hover:bg-[#FAFAFA] dark:hover:bg-muted transition-colors cursor-pointer"
+							>
+								<IconDots className="size-3.5" />
+								{pages.length > 1 && (
+									<span className="text-[10px] font-bold text-primary tabular-nums">
+										{pages.length}
+									</span>
+								)}
+							</button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent
+							align="end"
+							className="flex w-[228px] flex-col gap-1 rounded-[4px] border border-[#E5E5E5] dark:border-border bg-white dark:bg-card px-1.5 py-2 shadow-[0px_4px_12px_rgba(0,0,0,0.12)] ring-0 z-50"
+						>
+							<DropdownMenuLabel className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold text-[#6B6B67] dark:text-muted-foreground">
+								<span>صفحات الدرس</span>
+								<span className="tabular-nums text-[10px]">{pages.length}</span>
+							</DropdownMenuLabel>
+							<DropdownMenuSeparator className="my-0.5 bg-[#EFEFEF] dark:bg-border" />
+							<div className="max-h-56 overflow-y-auto space-y-0.5">
+								{pages.map((page, index) => {
+									const isCurrent = activePage.id === page.id;
+									return (
+										<div
+											key={page.id}
+											className={cn(
+												"flex h-[31px] items-center gap-1 rounded-[4px] px-1 transition-colors",
+												isCurrent
+													? "bg-primary/10 dark:bg-primary/15"
+													: "hover:bg-[#F2F2F2] dark:hover:bg-muted",
+											)}
+										>
+											<DropdownMenuItem
+												onSelect={() => setActivePageId(page.id)}
+												className={cn(
+													"flex flex-1 min-w-0 items-center justify-between gap-2 rounded-[4px] bg-transparent! px-1.5 py-1 text-[12px] focus:bg-transparent cursor-pointer",
+													isCurrent
+														? "font-bold text-primary"
+														: "font-medium text-[#08090A] dark:text-foreground",
+												)}
+											>
+												<span className="flex min-w-0 items-center gap-2">
+													<IconFileText
+														className={cn(
+															"size-4 shrink-0",
+															isCurrent
+																? "text-primary"
+																: "text-[#6B6B67] dark:text-muted-foreground",
+														)}
+													/>
+													<span className="truncate">
+														{page.title || `الصفحة ${index + 1}`}
+													</span>
+												</span>
+												{isCurrent && <IconCheck className="size-3.5 shrink-0 text-primary" />}
+											</DropdownMenuItem>
+											<div className="flex shrink-0 items-center gap-0.5">
+												<button
+													type="button"
+													onClick={(e) => {
+														e.stopPropagation();
+														duplicatePage(page.id);
+													}}
+													aria-label={`استنساخ ${page.title || `الصفحة ${index + 1}`}`}
+													title="استنساخ"
+													className="flex size-6 items-center justify-center rounded-[4px] text-[#6B6B67] dark:text-muted-foreground hover:bg-white dark:hover:bg-background hover:text-[#08090A] dark:hover:text-foreground transition-colors cursor-pointer"
+												>
+													<IconCopy className="size-3.5" />
+												</button>
+												{pages.length > 1 && (
+													<button
+														type="button"
+														onClick={(e) => {
+															e.stopPropagation();
+															deletePage(page.id);
+														}}
+														aria-label={`حذف ${page.title || `الصفحة ${index + 1}`}`}
+														title="حذف"
+														className="flex size-6 items-center justify-center rounded-[4px] text-[#9B9B9D] hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-[#DC2626] transition-colors cursor-pointer"
+													>
+														<IconTrash className="size-3.5" />
+													</button>
+												)}
+											</div>
+										</div>
+									);
+								})}
+							</div>
+							<DropdownMenuSeparator className="my-0.5 bg-[#EFEFEF] dark:bg-border" />
+							<DropdownMenuItem
+								onSelect={addPage}
+								className="h-[29px] justify-start gap-2 rounded-[4px] px-2 text-[12px] font-bold text-[#08090A] dark:text-foreground focus:bg-[#F2F2F2] dark:focus:bg-muted cursor-pointer"
+							>
+								<IconPlus className="size-4 text-primary" />
+								<span>إضافة صفحة جديدة</span>
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 			)}
 
@@ -368,6 +433,7 @@ export function CoursePageBlocksField({
 					<BlockNoteEditor
 						key={activePage.id}
 						page={activePage}
+						bodyPlaceholder={bodyPlaceholder}
 						onChange={(content) => updatePage(activePage.id, { content })}
 					/>
 				) : (

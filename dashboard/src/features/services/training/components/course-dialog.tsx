@@ -1,4 +1,10 @@
-import type { LessonResponse } from "@sanad/contracts/runtime/server/training/training.type";
+import type {
+	CourseDetailResponse,
+	CourseListItemResponse,
+	CourseLocationMode,
+	CourseType,
+	LessonResponse,
+} from "@sanad/contracts/runtime/server/training/training.type";
 import {
 	IconAlertCircle,
 	IconArrowLeft,
@@ -63,12 +69,6 @@ import { useAcademicStageOptions } from "@/features/services/classrooms/hooks/us
 import { useAcademicStages } from "@/features/settings/academic-stages/hooks/use-academic-stages";
 import { useTrackClassifications } from "@/features/settings/tracks/hooks/use-track-classifications";
 import { cn } from "@/lib/utils";
-import type {
-	CourseDetailResponse,
-	CourseListItemResponse,
-	CourseLocationMode,
-	CourseType,
-} from "@sanad/contracts/runtime/server/training/training.type";
 import { useAssignTime } from "../hooks/use-assign-time";
 import {
 	useCourse,
@@ -85,7 +85,7 @@ import { type CourseAccessMode, CourseCompletionStep } from "./course-completion
 import { CourseSheetStepper } from "./course-sheet-stepper";
 import { type CourseTimeValue, isCourseTimeValid, LOCAL_TZ } from "./course-time-section";
 import { DurationPickerPopover, parseDuration } from "./duration-picker-popover";
-import type { LessonSupplyItem } from "./lesson-supplies-sheet";
+import { LessonSuppliesPanel, type LessonSupplyItem } from "./lesson-supplies-sheet";
 import { TrainersCell } from "./trainers-cell";
 
 // تجريد الملاحظات من أي وسوم داخلية لحفظ المرحلة أو البيانات لكي لا تظهر للمستخدم كنص مشوه
@@ -430,6 +430,18 @@ export function CourseDialog({
 			if (stored) setLessonSupplies(JSON.parse(stored));
 		} catch {}
 	}, [currentCourseId]);
+
+	useEffect(() => {
+		if (step !== 2 && activeSuppliesLesson) {
+			setActiveSuppliesLesson(null);
+		}
+	}, [step, activeSuppliesLesson]);
+
+	useEffect(() => {
+		if (step !== 2 && activeSuppliesLesson) {
+			setActiveSuppliesLesson(null);
+		}
+	}, [step, activeSuppliesLesson]);
 
 	const handleSaveLessonSupplies = (lessonId: string, items: LessonSupplyItem[]) => {
 		setLessonSupplies((prev) => {
@@ -1149,20 +1161,31 @@ export function CourseDialog({
 				}}
 			>
 				<DialogContent
+					dir="rtl"
 					showCloseButton={false}
 					aria-describedby={undefined}
 					className={cn(
-						"p-0 gap-0 overflow-hidden border border-border shadow-2xl transition-all duration-300 flex flex-col",
-						// يتمدد إلى العرض والارتفاع الكامل في الخطوة الثانية (باني المحتوى الكبير)
-						step === 2
-							? isExpanded
-								? "w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[99vh] max-h-[99vh] rounded-none"
-								: "w-[98vw] max-w-[98vw] sm:max-w-[98vw] md:max-w-[1720px] h-[98vh] max-h-[98vh]"
-							: step === 3
-								? "w-[90vw] max-w-[860px] sm:max-w-[860px] h-[95vh] max-h-[95vh]"
-								: isExpanded
-									? "w-[96vw] max-w-[96vw] sm:max-w-[96vw] h-[96vh] max-h-[96vh]"
-									: "w-[90vw] max-w-2xl sm:max-w-2xl md:max-w-3xl max-h-[95vh]",
+						"transition-all duration-300 flex",
+						step === 2 && activeSuppliesLesson
+							? cn(
+									"p-0 gap-3 flex-row items-stretch overflow-visible border-0 bg-transparent ring-0 shadow-none",
+									isExpanded
+										? "w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[99vh] max-h-[99vh]"
+										: "w-[98vw] max-w-[98vw] sm:max-w-[98vw] md:max-w-[1720px] h-[98vh] max-h-[98vh]",
+								)
+							: cn(
+									"p-0 gap-0 flex-col overflow-hidden border border-border shadow-2xl",
+									// يتمدد إلى العرض والارتفاع الكامل في الخطوة الثانية (باني المحتوى الكبير)
+									step === 2
+										? isExpanded
+											? "w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[99vh] max-h-[99vh] rounded-none"
+											: "w-[98vw] max-w-[98vw] sm:max-w-[98vw] md:max-w-[1720px] h-[98vh] max-h-[98vh]"
+										: step === 3
+											? "w-[90vw] max-w-[860px] sm:max-w-[860px] h-[95vh] max-h-[95vh]"
+											: isExpanded
+												? "w-[96vw] max-w-[96vw] sm:max-w-[96vw] h-[96vh] max-h-[96vh]"
+												: "w-[90vw] max-w-2xl sm:max-w-2xl md:max-w-3xl max-h-[95vh]",
+								),
 					)}
 					onInteractOutside={(e) => {
 						if (isStaffSheetOpen || isAiSheetOpen) {
@@ -1201,7 +1224,38 @@ export function CourseDialog({
 						}
 					}}
 				>
-					<div className="flex flex-col w-full items-stretch overflow-hidden h-full max-h-[97vh]">
+					{/* بطاقة المستلزمات الجانبية المستقلة بجانب نافذة الدورة على اليمين كما في التصميم */}
+					{step === 2 && activeSuppliesLesson && (
+						<aside
+							aria-label="إعداد مواد الخدمة والمخزون للدرس"
+							dir="rtl"
+							className={cn(
+								"w-[340px] lg:w-[385px] xl:w-[410px] shrink-0 h-full flex flex-col border border-border bg-white dark:bg-card shadow-2xl overflow-hidden animate-in fade-in-0 slide-in-from-right-4 duration-200",
+								isExpanded ? "rounded-none" : "rounded-lg",
+							)}
+						>
+							<LessonSuppliesPanel
+								lessonTitle={activeSuppliesLesson.title || "الدرس"}
+								initialItems={lessonSupplies[activeSuppliesLesson.id] ?? []}
+								onClose={() => setActiveSuppliesLesson(null)}
+								onSave={(items) => {
+									handleSaveLessonSupplies(activeSuppliesLesson.id, items);
+									setActiveSuppliesLesson(null);
+								}}
+							/>
+						</aside>
+					)}
+					<div
+						className={cn(
+							"flex flex-col w-full items-stretch overflow-hidden",
+							step === 2 && activeSuppliesLesson
+								? cn(
+										"flex-1 min-w-0 h-full border border-border bg-popover shadow-2xl",
+										isExpanded ? "rounded-none" : "rounded-lg",
+									)
+								: "h-full max-h-[97vh]",
+						)}
+					>
 						{/* 1. الترويسة الموحدة */}
 						<FormHeader
 							variant="dialog"
@@ -2027,6 +2081,7 @@ export function CourseDialog({
 								<div className="flex-1 min-h-0 overflow-hidden flex flex-col">
 									<CourseBuilderStep
 										courseId={currentCourseId}
+										autoInitializeContent={!isEdit}
 										trainers={headerTrainers}
 										onGenerateAI={() => setIsAiSheetOpen(true)}
 										onEnsureCourseCreated={ensureCourseCreated}

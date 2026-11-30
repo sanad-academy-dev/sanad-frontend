@@ -34,28 +34,28 @@ export function MediaUploadField({
 		<>
 			<div
 				className={cn(
-					"flex h-[34px] w-full items-center rounded-[4px] border-[0.75px] border-[#E5E5E5] bg-white ps-3 pe-[7px]",
+					"flex h-[34px] w-full min-w-0 items-center rounded-[4px] border-[0.75px] border-[#E5E5E5] dark:border-border bg-white dark:bg-card ps-3 pe-[7px]",
 					!hasFile && !disabled && "cursor-pointer",
 				)}
 			>
 				{hasFile ? (
 					/* شريحة الملف — في RTL: الأيقونة والاسم يمينًا وزر الإزالة يسارًا */
-					<div className="relative flex h-[25px] w-full items-center justify-between overflow-hidden rounded-[4px] bg-[#6366F1]/[0.12] px-[4.5px] py-[1.5px]">
+					<div className="relative flex h-[25px] w-full items-center justify-between overflow-hidden rounded-[4px] bg-primary/10 px-[4.5px] py-[1.5px]">
 						{/* تعبئة التقدّم خلف المحتوى */}
 						{isUploading && (
 							<span
-								className="absolute inset-y-0 start-0 bg-[#6366F1]/[0.2] transition-[width] duration-150"
+								className="absolute inset-y-0 start-0 bg-primary/20 transition-[width] duration-150"
 								style={{ width: `${progress}%` }}
 							/>
 						)}
 
 						<div className="relative flex min-w-0 items-center gap-px">
-							<IconFile className="size-[11px] shrink-0 text-[#6366F1]" />
-							<span className="truncate text-[8px] font-medium leading-[9px] text-[#6366F1]">
+							<IconFile className="size-[11px] shrink-0 text-primary" />
+							<span className="truncate text-[8px] font-medium leading-[9px] text-primary">
 								{fileName || "بدون اسم"}
 							</span>
 							{isUploading && (
-								<span className="ms-1 shrink-0 text-[8px] font-medium leading-[9px] text-[#6366F1] tabular-nums">
+								<span className="ms-1 shrink-0 text-[8px] font-medium leading-[9px] text-primary tabular-nums">
 									{progress}%
 								</span>
 							)}
@@ -65,7 +65,7 @@ export function MediaUploadField({
 							type="button"
 							onClick={onClear}
 							aria-label={isUploading ? "إلغاء الرفع" : "إزالة الملف"}
-							className="relative flex size-2.5 shrink-0 items-center justify-center text-[#6366F1]"
+							className="relative flex size-2.5 shrink-0 items-center justify-center text-primary"
 						>
 							<IconX className="size-2.5" />
 						</button>
@@ -81,7 +81,7 @@ export function MediaUploadField({
 							e.preventDefault();
 							if (!disabled) onPick(e.dataTransfer.files?.[0]);
 						}}
-						className="flex w-full items-center justify-between text-[11px] font-light text-[#08090A]"
+						className="flex min-w-0 w-full items-center justify-between gap-1.5 text-[11px] font-light text-[#08090A] dark:text-foreground cursor-pointer"
 					>
 						<span className="truncate">{placeholder}</span>
 						<IconUpload className="size-4 shrink-0" />

@@ -350,7 +350,12 @@ export function AssignStudentDialog({
 							)}
 							{(classroom?.academicStage || classroom?.classification) && (
 								<span className="mr-1 text-[9px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded-full">
-									{classroom.academicStage || classroom.classification}
+									{(typeof classroom.academicStage === "object"
+										? (classroom.academicStage as { name?: string })?.name
+										: classroom.academicStage) ||
+										(typeof classroom.classification === "object"
+											? (classroom.classification as { name?: string })?.name
+											: classroom.classification)}
 								</span>
 							)}
 						</div>

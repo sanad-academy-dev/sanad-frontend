@@ -309,6 +309,7 @@ export function JobDetailView({ job, onBack }: { job: PublishedJob; onBack: () =
 			<InterviewDialog
 				candidate={interviewFor}
 				candidates={allCandidates}
+				jobTitle={job.title}
 				onClose={() => setInterviewFor(null)}
 				onStartCall={(c) => setCallFor(c)}
 			/>

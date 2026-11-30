@@ -73,3 +73,91 @@ export interface CreateClassroomInput {
 }
 
 export interface UpdateClassroomInput extends Partial<CreateClassroomInput> {}
+
+// ─── نماذج جلسات الفصل وجدولة المسارات ───
+
+export interface ClassroomSessionStudentResponse {
+	id: string;
+	patientId: string;
+	name: string;
+	code?: string | null;
+	avatar?: string | null;
+	age?: number | null;
+	guardianName?: string | null;
+	status: string;
+}
+
+export interface ClassroomSessionResponse {
+	id: string;
+	code: string | null;
+	clinicId: string;
+	classroomId: string;
+	trackId?: string | null;
+	trackName?: string | null;
+	title: string;
+	sessionNumber: number;
+	category: string;
+	status: "UPCOMING" | "COMPLETED" | "CANCELLED" | string;
+	startTime: string;
+	endTime: string;
+	instructorId?: string | null;
+	instructorName?: string | null;
+	instructorRole?: string | null;
+	instructorPhone?: string | null;
+	instructorEmail?: string | null;
+	locationMode: "web_app" | "third_party" | "on_site" | string;
+	meetingUrl?: string | null;
+	roomName?: string | null;
+	notes?: string | null;
+	whatsappNotify: boolean;
+	isRecurring: boolean;
+	studentsCount: number;
+	students: ClassroomSessionStudentResponse[];
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface CreateClassroomSessionItemInput {
+	date: string;
+	startTime: string;
+	endTime: string;
+	sessionNumber?: number;
+	title?: string;
+	code?: string;
+	notes?: string;
+}
+
+export interface CreateClassroomSessionsInput {
+	classroomId?: string;
+	trackId: string;
+	title: string;
+	category?: string;
+	sessions: CreateClassroomSessionItemInput[];
+	instructorId?: string | null;
+	locationMode?: "web_app" | "third_party" | "on_site";
+	meetingUrl?: string | null;
+	roomName?: string | null;
+	notes?: string | null;
+	whatsappNotify?: boolean;
+	isRecurring?: boolean;
+	studentIds?: string[];
+}
+
+export interface UpdateClassroomSessionInput {
+	trackId?: string | null;
+	title?: string;
+	sessionNumber?: number;
+	category?: string;
+	status?: "UPCOMING" | "COMPLETED" | "CANCELLED";
+	startTime?: string;
+	endTime?: string;
+	instructorId?: string | null;
+	locationMode?: "web_app" | "third_party" | "on_site";
+	meetingUrl?: string | null;
+	roomName?: string | null;
+	notes?: string | null;
+	whatsappNotify?: boolean;
+	isRecurring?: boolean;
+	studentIds?: string[];
+	studentStatuses?: Record<string, string>;
+}

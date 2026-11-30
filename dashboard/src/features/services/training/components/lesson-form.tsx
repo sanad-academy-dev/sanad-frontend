@@ -13,7 +13,7 @@ import { IconFileTextSpark, IconInfoCircle, IconPlus, IconTrash } from "@tabler/
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { ChangesBadge } from "@/components/common/changes-badge";
+import { DiscardConfirmDialog } from "@/components/common/discard-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,13 +32,9 @@ import {
 } from "@/features/services/training/components/course-page-inline-editor";
 import { MediaUploadField } from "@/features/services/training/components/media-upload-field";
 import { QuizBuilder } from "@/features/services/training/components/quiz-builder";
-import { UnsavedChangesDialog } from "@/features/services/training/components/unsaved-changes-dialog";
-import {
-	LESSON_ACCEPT,
-	LESSON_TYPE_ICONS,
-	LESSON_TYPE_OPTIONS,
-} from "@/features/services/training/data/training";
+import { LESSON_ACCEPT } from "@/features/services/training/data/training";
 import { useUploadMedia } from "@/features/services/training/hooks/use-upload-media";
+import { extractCleanTitle } from "@/features/services/training/utils/lesson";
 import {
 	clearLessonDraft,
 	getLessonDraftKey,
@@ -85,7 +81,15 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 // تسمية الحقل — في RTL: النص ← «مطلوب» ← أيقونة المعلومات
-function FieldLabel({ label, info, required = false }: { label: string; info?: string; required?: boolean }) {
+function FieldLabel({
+	label,
+	info,
+	required = false,
+}: {
+	label: string;
+	info?: string;
+	required?: boolean;
+}) {
 	return (
 		<div className="flex items-center gap-1.5">
 			<span className="text-[11px] font-medium leading-4 text-[#08090A]">{label}</span>
@@ -94,7 +98,10 @@ function FieldLabel({ label, info, required = false }: { label: string; info?: s
 					مطلوب
 				</span>
 			)}
-			<IconInfoCircle title={info} className="size-2.5 shrink-0 text-[#9B9B9D] opacity-50" />
+			<IconInfoCircle
+				title={info}
+				className="size-2.5 shrink-0 text-[#9B9B9D] opacity-50"
+			/>
 		</div>
 	);
 }
@@ -115,38 +122,35 @@ const splitDuration = (total?: number | null) =>
 
 export function LessonForm({
 	onCancel,
-	onKeepDraft,
 	onSave,
 	isSaving,
 	lesson,
 	courseId,
 	unitId,
-	unitTitle = "",
 	selectedContentId,
 	restored,
 	onValuesChange,
 	onDirtyChange,
 	onActivePageChange,
+	lessonTitleValue,
 	cancelSignal = 0,
 	initialType = "VIDEO",
 	onDeleteContent,
 }: {
 	// يستقبل القيم غير المحفوظة عند «تجاهل وخروج» لتمكين «تراجع» من استرجاعها
 	onCancel: (discarded?: CreateLessonFormInput) => void;
-	// الاحتفاظ بالمسودة في التخزين المحلي والخروج دون حذفها
-	onKeepDraft?: () => void;
 	onSave: (values: LessonFormValues) => Promise<unknown>;
 	isSaving: boolean;
 	// وجوده يعني وضع التعديل: الحقول مُعبّأة ونوع الدرس ثابت (Figma node 4573-517610)
 	lesson?: LessonResponse;
 	courseId?: string | null;
 	unitId?: string;
-	unitTitle?: string;
 	selectedContentId?: string;
 	restored?: CreateLessonFormInput;
 	onValuesChange?: (values: CreateLessonFormInput) => void;
 	onDirtyChange?: (hasUnsaved: boolean) => void;
 	onActivePageChange?: (pageId: string) => void;
+	lessonTitleValue?: string;
 	cancelSignal?: number;
 	initialType?: LessonType;
 	onDeleteContent?: () => void;
@@ -222,7 +226,7 @@ export function LessonForm({
 					...splitDuration(lesson.durationSeconds),
 				}
 			: {
-					lessonTitle: "",
+					lessonTitle: initialType === "PAGE" ? "بدون عنوان" : "",
 					title: "",
 					type: initialType || "VIDEO",
 					description: "",
@@ -274,6 +278,12 @@ export function LessonForm({
 			setValue("type", initialType);
 		}
 	}, [initialType, lesson, initialDraft, setValue]);
+
+	useEffect(() => {
+		if (lessonTitleValue !== undefined && getValues("lessonTitle") !== lessonTitleValue) {
+			setValue("lessonTitle", lessonTitleValue, { shouldDirty: true, shouldValidate: true });
+		}
+	}, [getValues, lessonTitleValue, setValue]);
 
 	// استعادة تعديلات مُهمَلة: نضع القيم مع إبقاء defaultValues مرجعًا حتى تبقى الحقول «معدّلة»
 	useEffect(() => {
@@ -377,36 +387,6 @@ export function LessonForm({
 
 	// في وضع التعديل التسميات تتبع نوع المادة نفسها («عنوان الملف»، «وصف الصوت»...)
 	const mediaNoun = MEDIA_NOUN[type];
-	const contentTitleLabel =
-		type === "PAGE"
-			? "اسم الصفحة"
-			: type === "VIDEO"
-				? "اسم الفيديو"
-				: type === "DOCUMENT"
-					? "اسم المستند"
-					: type === "QUIZ"
-						? "اسم التقييم"
-						: type === "SURVEY"
-							? "اسم الاستبيان"
-							: type === "AUDIO"
-								? "اسم المقطع الصوتي"
-								: "اسم المحتوى";
-
-	const contentTitlePlaceholder =
-		type === "PAGE"
-			? "مثال: نظرة عامة وشرح الخطوات"
-			: type === "VIDEO"
-				? "مثال: فيديو توضيحي للتطبيق العملي"
-				: type === "DOCUMENT"
-					? "مثال: دليل العمل السريري المرفق"
-					: type === "QUIZ"
-						? "مثال: تقييم سريع عن الوحدة"
-						: type === "SURVEY"
-							? "مثال: استبيان تقييم الفهم"
-							: type === "AUDIO"
-								? "مثال: تسجيل صوتي للمحاضرة"
-								: "مثال: عنوان المحتوى";
-
 	const sourceLabel =
 		isEditing && mediaNoun ? `مصدر ملف ${mediaNoun}` : (SOURCE_LABEL[type] ?? "مصدر الملف");
 	const descriptionLabel =
@@ -419,15 +399,19 @@ export function LessonForm({
 	const fieldLabels: Record<string, string> = {
 		...FIELD_LABELS,
 		lessonTitle: "اسم الدرس",
-		title: contentTitleLabel,
+		title: "عنوان المحتوى",
 		mediaSource: sourceLabel,
 		description: descriptionLabel,
 	};
+	const changedFields = Object.keys(dirtyFields);
 
-	// يرفع الملف إلى S3 مع تتبّع التقدّم ثم يخزّن المفتاح في النموذج
+	// يرفع الملف إلى S3 مع تتبّع التقدّم ثم يخزّن المفتاح في النموذج مع استخراج اسم الدرس تلقائياً
 	const handleFile = async (file: File | undefined) => {
 		if (!file) return;
 		setFileName(file.name);
+		const clean = extractCleanTitle(file.name);
+		setValue("lessonTitle", clean, { shouldDirty: true, shouldValidate: true });
+		setValue("title", clean, { shouldDirty: true, shouldValidate: true });
 		try {
 			const uploaded = await upload(file);
 			setValue("mediaKey", uploaded.key, { shouldDirty: true, shouldValidate: true });
@@ -445,17 +429,29 @@ export function LessonForm({
 		setValue("mediaKey", undefined, { shouldDirty: true, shouldValidate: true });
 	};
 
-	const changedFields = Object.keys(dirtyFields).map((key) => fieldLabels[key] ?? key);
-
 	const executeSubmit = handleSubmit(
 		async (values) => {
-			const effectiveLesson = values.lessonTitle?.trim() || values.title?.trim() || "";
-			const effectiveItem =
-				values.title?.trim() || values.lessonTitle?.trim() || "المحتوى الأساسي";
-			if (!effectiveLesson) {
-				toast.error("يرجى إدخال اسم الدرس");
-				return;
+			let effectiveLesson = values.lessonTitle?.trim() || values.title?.trim() || "";
+			if (!effectiveLesson || effectiveLesson === "بدون عنوان") {
+				if (fileName) {
+					effectiveLesson = extractCleanTitle(fileName);
+				} else if (values.mediaKey) {
+					effectiveLesson = extractCleanTitle(values.mediaKey);
+				} else if (values.mediaUrl) {
+					effectiveLesson = extractCleanTitle(values.mediaUrl);
+				} else if (values.type === "PAGE") {
+					effectiveLesson = "صفحة جديدة";
+				} else if (values.type === "QUIZ") {
+					effectiveLesson = "تقييم جديد";
+				} else if (values.type === "SURVEY") {
+					effectiveLesson = "استبيان جديد";
+				} else if (values.type === "TEXT") {
+					effectiveLesson = "درس نصي";
+				} else {
+					effectiveLesson = "درس جديد";
+				}
 			}
+			const effectiveItem = effectiveLesson;
 			const finalValues: LessonFormValues = {
 				...values,
 				lessonTitle: effectiveLesson,
@@ -538,12 +534,6 @@ export function LessonForm({
 		handleCancel();
 	}, [cancelSignal, handleCancel]);
 
-	const handleKeepDraftAndClose = () => {
-		flushDraft(getValues() as CreateLessonFormInput);
-		toast.success("تم الاحتفاظ بالمحتوى كمسودة — يمكنك متابعتها لاحقاً");
-		onKeepDraft?.();
-	};
-
 	const handleConfirmDiscard = () => {
 		const currentValues = getValues();
 		skipUnmountDraftRef.current = true;
@@ -561,27 +551,8 @@ export function LessonForm({
 			: "حفظ الدرس";
 
 	return (
-		<div className="flex flex-col gap-3">
-			{/* رأس وضع التعديل — في RTL: العنوان يمينًا وشارة عدد مرات التعديل المحفوظة يسارًا */}
-			{isEditing && (
-				<div className="flex items-center justify-between gap-2">
-					<div className="flex items-center gap-1.5">
-						<span className="text-[11px] font-medium leading-3 text-[#08090A]">
-							{selectedContentId && activeContentItem
-								? `تعديل محتوى: ${activeContentItem.title || "محتوى إضافي"}`
-								: "تعديل الدرس"}
-						</span>
-						<ChangesBadge count={lesson?.editsCount ?? 0} />
-					</div>
-					{hasUnsaved && (
-						<span className="text-[10px] font-medium text-[#4F6AE0]">
-							● محفوظة تلقائياً كمسودة محلية
-						</span>
-					)}
-				</div>
-			)}
-
-			<div className="flex flex-col gap-3.5 rounded-[4px] border-[0.75px] border-[#E5E5E5] bg-white p-3 shadow-2xs">
+		<div className="flex flex-1 flex-col gap-3">
+			<div className="flex flex-1 flex-col gap-3.5 border-0 bg-transparent p-0 shadow-none">
 				{restoredDraftBanner && (
 					<div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px]">
 						<span className="font-medium text-amber-800">
@@ -597,131 +568,30 @@ export function LessonForm({
 					</div>
 				)}
 				{!isEditing && hasUnsaved && !restoredDraftBanner && (
-					<div className="flex items-center justify-between gap-2 text-[10px] text-[#4F6AE0]">
+					<div className="flex items-center justify-between gap-2 text-[10px] text-primary">
 						<span className="font-medium">
 							● تُحفظ المسودة تلقائياً أثناء الكتابة لحمايتها عند الخروج أو إعادة التحميل
 						</span>
 					</div>
 				)}
-				{/* 1. اسم الدرس العام في أعلى النموذج */}
-				<Field
-					className="gap-[5px]"
-					data-invalid={!!errors.lessonTitle}
-				>
-					<FieldLabel
-						label="اسم الدرس"
-						info="الاسم الرئيسي للدرس الذي يظهر في قائمة الدروس وهيكل الدورة"
-						required
-					/>
-					<Input
-						autoFocus={!isEditing}
-						placeholder="مثال: مقدمة عن أساسيات البرمجة"
-						className="h-[34px] text-[11px]"
-						aria-invalid={!!errors.lessonTitle}
-						disabled={busy}
-						{...register("lessonTitle")}
-					/>
-					<FieldError errors={[errors.lessonTitle]} />
-				</Field>
-
-				{/* المحتوى الأساسي للدرس — ثابت وأساسي دائمًا في الإضافة والتعديل */}
-				<div className="flex flex-col gap-2">
-					<FieldLabel
-						label="المحتوى الأساسي للدرس"
-						info="اختاري نوع المحتوى المطلوب إضافته أو تعديله داخل هذا الدرس"
-					/>
-					<Controller
-						name="type"
-						control={control}
-						render={({ field }) => (
-							<div className="flex flex-wrap items-start gap-[6px]">
-								{LESSON_TYPE_OPTIONS.filter((opt) => opt.value !== "TEXT").map((opt) => {
-									const Icon = LESSON_TYPE_ICONS[opt.value];
-									const normalizedValue =
-										field.value === "TEXT" &&
-										contentValue?.trim().startsWith('{"version":1,"pages":')
-											? "PAGE"
-											: field.value;
-									const active = normalizedValue === opt.value;
-									return (
-										<button
-											key={opt.value}
-											type="button"
-											onClick={() => {
-												if (
-													opt.value === "TEXT" &&
-													contentValue?.trim().startsWith('{"version":1,"pages":')
-												) {
-													const plain = readPages(contentValue)
-														.flatMap((page) =>
-															page.content.flatMap((block) =>
-																Array.isArray(block.content)
-																	? block.content
-																			.map((item) =>
-																				typeof item === "object" && item && "text" in item
-																					? String(item.text)
-																					: "",
-																			)
-																			.join("")
-																	: [],
-															),
-														)
-														.filter(Boolean)
-														.join("\n");
-													setValue("content", plain, { shouldDirty: true });
-												}
-												field.onChange(opt.value);
-											}}
-											className={cn(
-												"flex h-[36px] min-w-[74px] flex-1 items-center justify-center gap-1.5 rounded-[4px] border-[0.75px] px-2 text-[12px] transition-all cursor-pointer",
-												active
-													? "border-[#6366F1] bg-[#6366F1]/10 text-[#4F46E5] font-semibold shadow-2xs ring-1 ring-[#6366F1]/30"
-													: "border-[#E5E5E5] bg-white text-[#08090A] hover:bg-[#FAFAFA]",
-											)}
-										>
-											<span>{opt.label}</span>
-											<Icon className="size-[17px] shrink-0" />
-										</button>
-									);
-								})}
-							</div>
-						)}
-					/>
-				</div>
-
-				{/* 2. اسم المحتوى التابع للدرس (اسم الصفحة / اسم الفيديو / اسم التقييم ...) */}
-				<Field
-					className="gap-[5px]"
-					data-invalid={!!errors.title}
-				>
-					<FieldLabel
-						label={contentTitleLabel}
-						info={`اسم ${contentTitleLabel} المخصص التابع لهذا الدرس`}
-						required
-					/>
-					<Input
-						placeholder={contentTitlePlaceholder}
-						className="h-[34px] text-[11px]"
-						aria-invalid={!!errors.title}
-						disabled={busy}
-						{...register("title")}
-					/>
-					<FieldError errors={[errors.title]} />
-				</Field>
+				<input
+					type="hidden"
+					{...register("lessonTitle")}
+				/>
 
 				{/* 3. تفاصيل المحتوى ثالثاً */}
 				{type === "QUIZ" || type === "SURVEY" ? (
 					/* باني التقييم — الحالة الفارغة حتى يُضاف أول سؤال */
 					questions.length === 0 ? (
-						<div className="flex h-[161px] flex-col items-center justify-center gap-[11px] rounded-[4px] border-[0.75px] border-[#E5E5E5] bg-[#9B9B9D]/[0.09] px-1.5 py-[4.5px]">
-							<span className="flex size-[29px] items-center justify-center rounded-full border border-[#E5E5E5] bg-[#ECECED]">
-								<IconFileTextSpark className="size-[15px] text-[#9B9B9D]" />
+						<div className="flex h-[161px] flex-col items-center justify-center gap-[11px] rounded-[4px] border-[0.75px] border-[#E5E5E5] dark:border-border bg-[#9B9B9D]/[0.09] dark:bg-muted/30 px-1.5 py-[4.5px]">
+							<span className="flex size-[29px] items-center justify-center rounded-full border border-[#E5E5E5] dark:border-border bg-[#ECECED] dark:bg-muted">
+								<IconFileTextSpark className="size-[15px] text-[#9B9B9D] dark:text-muted-foreground" />
 							</span>
 							<div className="flex flex-col items-center gap-2">
-								<p className="text-[12px] font-semibold leading-[10px] text-[#121217]">
+								<p className="text-[12px] font-semibold leading-[10px] text-[#121217] dark:text-foreground">
 									باني التقييم
 								</p>
-								<p className="text-[10px] leading-[10px] text-[#121217]">
+								<p className="text-[10px] leading-[10px] text-[#121217] dark:text-muted-foreground">
 									لا يوجد أي أسئلة حتي الأن، ابدأ بإضافة أول سؤال
 								</p>
 							</div>
@@ -748,11 +618,11 @@ export function LessonForm({
 					)
 				) : (
 					<>
-						{/* الوسيط — في RTL: المصدر يمينًا (137px) وحقل الرفع يسارًا */}
+						{/* الوسيط — في RTL: المصدر يمينًا وحقل الرفع يسارًا بمرونة تناسب 40%-50% */}
 						{needsMedia && (
 							<div className="flex items-start gap-[5px]">
-								<div className="flex w-[137px] shrink-0 flex-col gap-1">
-									<span className="text-[12px] font-semibold leading-4 text-[#08090A]">
+								<div className="flex w-[116px] sm:w-[124px] shrink-0 flex-col gap-1">
+									<span className="text-[12px] font-semibold leading-4 text-[#08090A] dark:text-foreground">
 										{sourceLabel}
 									</span>
 									<Controller
@@ -778,7 +648,7 @@ export function LessonForm({
 								</div>
 
 								<Field
-									className="flex-1 gap-[5px]"
+									className="min-w-0 flex-1 gap-[5px]"
 									data-invalid={!!errors.mediaKey}
 								>
 									<FieldLabel
@@ -790,7 +660,26 @@ export function LessonForm({
 											placeholder="ألصق رابط الملف هنا..."
 											className="h-[34px] text-[11px]"
 											disabled={busy}
-											{...register("mediaUrl")}
+											{...register("mediaUrl", {
+												onBlur: (e) => {
+													const val = e.target.value?.trim();
+													if (
+														val &&
+														(!getValues("lessonTitle") ||
+															getValues("lessonTitle") === "بدون عنوان")
+													) {
+														const clean = extractCleanTitle(val);
+														setValue("lessonTitle", clean, {
+															shouldDirty: true,
+															shouldValidate: true,
+														});
+														setValue("title", clean, {
+															shouldDirty: true,
+															shouldValidate: true,
+														});
+													}
+												},
+											})}
 										/>
 									) : (
 										<MediaUploadField
@@ -835,16 +724,27 @@ export function LessonForm({
 								className="gap-[5px]"
 								data-invalid={!!errors.content}
 							>
-								<FieldLabel label="محتوى الصفحة" />
 								<CoursePageBlocksField
 									value={contentValue}
+									showPageTitle
+									bodyPlaceholder="اكتب ملخص مصغر هنا..."
 									onActivePageChange={onActivePageChange}
-									onChange={(serialized) =>
+									onChange={(serialized) => {
 										setValue("content", serialized, {
 											shouldDirty: true,
 											shouldValidate: true,
-										})
-									}
+										});
+										const firstPageTitle = readPages(serialized)[0]?.title.trim();
+										const derivedTitle = firstPageTitle || "صفحة جديدة";
+										setValue("lessonTitle", derivedTitle, {
+											shouldDirty: true,
+											shouldValidate: true,
+										});
+										setValue("title", derivedTitle, {
+											shouldDirty: true,
+											shouldValidate: true,
+										});
+									}}
 									disabled={busy}
 								/>
 								<FieldError errors={[errors.content]} />
@@ -884,28 +784,31 @@ export function LessonForm({
 					</>
 				)}
 
-				{/* 4. وصف الدرس */}
-				<Field className="gap-[5px]">
-					<span className="text-[12px] font-medium leading-[18px] text-[#08090A]">
-						{descriptionLabel}
-					</span>
-					<Textarea
-						placeholder="أضف ملخصًا قصيرًا يوضح ما سيتعلمه المتدرب من هذا الدرس...."
-						className="min-h-[74px] text-[13px]"
-						disabled={busy}
-						{...register("description")}
-					/>
-				</Field>
+				{/* وصف الصفحة يندمج داخل عنوان الصفحة ومحتواها. */}
+				{type !== "PAGE" && (
+					<Field className="gap-[5px]">
+						<span className="text-[12px] font-medium leading-[18px] text-[#08090A] dark:text-foreground">
+							{descriptionLabel}
+						</span>
+						<Textarea
+							placeholder="أضف ملخصًا قصيرًا يوضح ما سيتعلمه المتدرب من هذا الدرس...."
+							className="min-h-[74px] text-[13px]"
+							disabled={busy}
+							{...register("description")}
+						/>
+					</Field>
+				)}
 
 				{/* 5. أزرار البطاقة — في RTL: إلغاء يمين، حفظ الدرس يسار */}
-				<div className="sticky bottom-0 z-20 -mx-3 -mb-3 flex items-center justify-between border-t border-[#E5E5E5] bg-white px-3 py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-b-[4px]">
+				<div className="mt-auto sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-white/95 dark:bg-card/95 backdrop-blur-xs pt-3 pb-2">
 					<div className="flex items-center gap-2">
 						<Button
 							type="button"
 							variant="outline"
+							size="sm"
 							onClick={handleCancel}
 							disabled={busy}
-							className="h-[27px] rounded-[4px] px-3 text-[11px] font-medium cursor-pointer"
+							className="h-8 rounded-md px-3 text-xs font-medium cursor-pointer"
 						>
 							إلغاء وتراجع
 						</Button>
@@ -913,9 +816,10 @@ export function LessonForm({
 							<Button
 								type="button"
 								variant="ghost"
+								size="sm"
 								onClick={onDeleteContent}
 								disabled={busy}
-								className="h-[27px] gap-1 rounded-[4px] px-2 text-[11px] font-medium text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+								className="h-8 gap-1 rounded-md px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
 							>
 								<IconTrash className="size-3.5" />
 								<span>حذف هذا المحتوى</span>
@@ -924,11 +828,12 @@ export function LessonForm({
 					</div>
 					<Button
 						type="button"
+						size="sm"
 						onClick={submit}
 						disabled={busy}
 						className={cn(
-							"h-[28px] rounded-[4px] px-3.5 text-[11px] font-semibold text-white cursor-pointer bg-[#4F6AE0] hover:bg-[#4F6AE0]/90 transition-all",
-							isEditing && !hasUnsaved && editCount === 0 && "opacity-60",
+							"h-8 rounded-md px-4 text-xs font-semibold shadow-xs cursor-pointer transition-all",
+							isEditing && !hasUnsaved && editCount === 0 && "opacity-75",
 						)}
 					>
 						{busy ? (
@@ -943,15 +848,16 @@ export function LessonForm({
 				</div>
 			</div>
 
-			<UnsavedChangesDialog
+			<DiscardConfirmDialog
 				open={confirmingDiscard}
 				onOpenChange={setConfirmingDiscard}
-				unitTitle={unitTitle}
-				lessonTitle={getValues("lessonTitle") || getValues("title") || lesson?.title || ""}
-				changedFields={changedFields}
-				onSave={submit}
-				onKeepDraft={onKeepDraft ? handleKeepDraftAndClose : undefined}
+				filledFields={changedFields}
+				fieldLabels={fieldLabels}
+				title="بيانات غير محفوظة"
+				description="ستفقد البيانات المدخلة إذا خرجت الآن"
+				resumeLabel="متابعة تحرير الدرس"
 				onDiscard={handleConfirmDiscard}
+				onResume={() => setConfirmingDiscard(false)}
 			/>
 		</div>
 	);

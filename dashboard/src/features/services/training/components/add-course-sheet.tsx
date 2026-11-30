@@ -396,6 +396,7 @@ export function AddCourseSheet({
 					{step === 2 && (
 						<CourseBuilderStep
 							courseId={courseId}
+							autoInitializeContent={!editCourseId}
 							onGenerateAI={() => setAiOpen(true)}
 						/>
 					)}

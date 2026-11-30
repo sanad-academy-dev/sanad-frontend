@@ -176,15 +176,6 @@ export const createLessonSchema = z
 	})
 	// أسئلة وخيارات الاختبار لا تُلزَم إلا حين يكون الدرس من نوع QUIZ
 	.superRefine((v, ctx) => {
-		const effLesson = (v.lessonTitle || "").trim();
-		const effTitle = (v.title || "").trim();
-		if (!effLesson && !effTitle) {
-			ctx.addIssue({
-				code: "custom",
-				message: "اسم الدرس مطلوب",
-				path: ["lessonTitle"],
-			});
-		}
 		if (v.type !== "QUIZ") return;
 		if (!v.questions || v.questions.length === 0) {
 			ctx.addIssue({

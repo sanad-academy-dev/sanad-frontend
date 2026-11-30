@@ -1,17 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { FALLBACK_PLATFORM_TRACKS } from "@/features/services/classrooms/components/classroom-schedule-dialog";
 import { backendFetch } from "@/lib/backend-fetch";
 import type { TrackRow } from "../components/tracks-view";
-
-const EMPTY_TRACKS: TrackRow[] = [];
-const DEFAULT_TRACK_STATS: TrackStats = {
-	totalTracks: 0,
-	totalStudents: 0,
-	pendingTracks: 0,
-	completedTracks: 0,
-	totalRevenue: 0,
-};
 
 export interface TrackStats {
 	totalTracks: number;
@@ -74,10 +66,20 @@ export const useTracks = (
 		staleTime: 1000 * 60 * 2,
 	});
 
-	const tracks = useMemo(
-		() => (Array.isArray(data) ? data : (data?.items ?? EMPTY_TRACKS)),
-		[data],
-	);
+	const tracks = useMemo(() => {
+		const list = Array.isArray(data) ? data : data?.items;
+		if (list && list.length > 0) return list;
+		if (search?.trim()) {
+			const term = search.trim().toLowerCase();
+			return FALLBACK_PLATFORM_TRACKS.filter(
+				(t) =>
+					t.name.toLowerCase().includes(term) ||
+					t.code.toLowerCase().includes(term) ||
+					t.category.toLowerCase().includes(term),
+			);
+		}
+		return FALLBACK_PLATFORM_TRACKS;
+	}, [data, search]);
 
 	return {
 		tracks,
@@ -103,8 +105,21 @@ export const useTrackStats = () => {
 		staleTime: 1000 * 60 * 2,
 	});
 
+	const fallbackStats = useMemo<TrackStats>(() => {
+		return {
+			totalTracks: FALLBACK_PLATFORM_TRACKS.length,
+			totalStudents: FALLBACK_PLATFORM_TRACKS.reduce(
+				(sum, t) => sum + (t.studentsCount || 0),
+				0,
+			),
+			pendingTracks: 0,
+			completedTracks: 0,
+			totalRevenue: FALLBACK_PLATFORM_TRACKS.reduce((sum, t) => sum + (t.revenue || 0), 0),
+		};
+	}, []);
+
 	return {
-		stats: data ?? DEFAULT_TRACK_STATS,
+		stats: data?.totalTracks ? data : fallbackStats,
 		isLoading,
 		refetch,
 	};
@@ -122,7 +137,12 @@ export const useTrack = (id?: string, enabled = true) => {
 		enabled: Boolean(id) && enabled,
 	});
 
-	return { track: data ?? null, isLoading, refetch };
+	const fallbackTrack = useMemo(
+		() => FALLBACK_PLATFORM_TRACKS.find((t) => t.id === id || t.code === id) ?? null,
+		[id],
+	);
+
+	return { track: data ?? fallbackTrack, isLoading, refetch };
 };
 
 export const useCreateTrack = () => {

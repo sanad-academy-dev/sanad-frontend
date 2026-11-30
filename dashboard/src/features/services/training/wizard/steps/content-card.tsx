@@ -1,3 +1,10 @@
+import type {
+	CourseContentType,
+	CreateLessonFormInput,
+	LessonFormValues,
+	LessonResponse,
+	UnitResponse,
+} from "@sanad/contracts/runtime/server/training/training.type";
 import {
 	IconBook,
 	IconChevronDown,
@@ -21,13 +28,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type {
-	CourseContentType,
-	CreateLessonFormInput,
-	LessonFormValues,
-	LessonResponse,
-	UnitResponse,
-} from "@sanad/contracts/runtime/server/training/training.type";
 import { DeleteConfirmDialog } from "../../components/delete-confirm-dialog";
 import { LessonForm } from "../../components/lesson-form";
 import { LESSON_TYPE_ICONS } from "../../data/training";
@@ -379,13 +379,8 @@ export function ContentCard({
 										lesson={lesson}
 										courseId={unit.courseId}
 										unitId={unit.id}
-										unitTitle={unit.title}
 										isSaving={isSavingLesson}
 										onCancel={() => {
-											onLessonDraftChange?.(unit.id, lesson.id, null);
-											setEditingLessonId(null);
-										}}
-										onKeepDraft={() => {
 											onLessonDraftChange?.(unit.id, lesson.id, null);
 											setEditingLessonId(null);
 										}}
@@ -403,14 +398,9 @@ export function ContentCard({
 						<LessonForm
 							courseId={unit.courseId}
 							unitId={unit.id}
-							unitTitle={unit.title}
 							isSaving={isSavingLesson}
 							initialType={unit.contentType === "PAGE" ? "PAGE" : undefined}
 							onCancel={() => {
-								onLessonDraftChange?.(unit.id, null, null);
-								setAddingLesson(false);
-							}}
-							onKeepDraft={() => {
 								onLessonDraftChange?.(unit.id, null, null);
 								setAddingLesson(false);
 							}}
