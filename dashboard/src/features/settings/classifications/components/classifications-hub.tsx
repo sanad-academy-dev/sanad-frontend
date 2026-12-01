@@ -264,26 +264,15 @@ export function ClassificationsHub() {
 	);
 
 	const q = searchQuery.trim().toLowerCase();
-	const filteredActive = useMemo(
+	const filteredItems = useMemo(
 		() =>
-			activeItems.filter(
+			[...activeItems, ...upcomingItems].filter(
 				(item) =>
 					!q ||
 					item.title.toLowerCase().includes(q) ||
 					item.description.toLowerCase().includes(q),
 			),
-		[activeItems, q],
-	);
-
-	const filteredUpcoming = useMemo(
-		() =>
-			upcomingItems.filter(
-				(item) =>
-					!q ||
-					item.title.toLowerCase().includes(q) ||
-					item.description.toLowerCase().includes(q),
-			),
-		[upcomingItems, q],
+		[activeItems, upcomingItems, q],
 	);
 
 	return (
@@ -320,22 +309,12 @@ export function ClassificationsHub() {
 				)}
 			</div>
 
-			{/* القسم الأول: التصنيفات المفعّلة والجاهزة للإدارة */}
-			{filteredActive.length > 0 && (
-				<section className="flex flex-col gap-3 text-right">
-					<div className="flex items-center gap-2">
-						<h3 className="text-sm font-bold text-foreground">التصنيفات المتاحة للتهيئة</h3>
-						<span className="rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 px-2 py-0.5 text-[10px] font-semibold">
-							{filteredActive.length} مفعّل
-						</span>
-					</div>
-					<p className="text-xs text-muted-foreground">
-						التصنيفات المربوطة والمفعّلة داخل النظام — اضغط لإدارة العناصر والمستويات.
-					</p>
-
-					<div className="divide-y rounded-[4px] border border-border bg-card overflow-hidden">
-						{filteredActive.map((item) => {
-							const ItemIcon = item.icon;
+			{/* قائمة التصنيفات الموحدة (الجاهزة + قريباً معاً في قائمة واحدة) */}
+			{filteredItems.length > 0 ? (
+				<div className="divide-y rounded-[4px] border border-border bg-card overflow-hidden">
+					{filteredItems.map((item) => {
+						const ItemIcon = item.icon;
+						if (item.isAvailable) {
 							return (
 								<Link
 									key={item.id}
@@ -364,58 +343,33 @@ export function ClassificationsHub() {
 									</div>
 								</Link>
 							);
-						})}
-					</div>
-				</section>
-			)}
+						}
 
-			{/* القسم الثاني: التصنيفات القادمة (متاحة قريباً) */}
-			{filteredUpcoming.length > 0 && (
-				<section className="flex flex-col gap-3 text-right">
-					<div className="flex items-center gap-2">
-						<h3 className="text-sm font-bold text-foreground">تصنيفات النظام الإضافية</h3>
-						<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-							متاح قريباً
-						</span>
-					</div>
-					<p className="text-xs text-muted-foreground">
-						أقسام تصنيف إضافية سيتم تفعيلها تباعاً لربط كافة خدمات المؤسسة.
-					</p>
-
-					<div className="divide-y rounded-[4px] border border-border bg-card overflow-hidden">
-						{filteredUpcoming.map((item) => {
-							const ItemIcon = item.icon;
-							return (
-								<div
-									key={item.id}
-									className="flex w-full items-center justify-between px-3 py-2.5 text-start opacity-60 select-none"
-								>
-									<div className="flex items-center gap-3 min-w-0">
-										<div className="flex size-8 items-center justify-center rounded-[4px] bg-[#f5f5f5] dark:bg-muted shrink-0 text-muted-foreground">
-											<ItemIcon className="size-4" />
-										</div>
-										<div className="space-y-0.5 min-w-0 text-right">
-											<p className="text-xs font-bold text-foreground truncate">
-												{item.title}
-											</p>
-											<p className="text-xs text-muted-foreground truncate">
-												{item.description}
-											</p>
-										</div>
+						return (
+							<div
+								key={item.id}
+								className="flex w-full items-center justify-between px-3 py-2.5 text-start opacity-60 select-none"
+							>
+								<div className="flex items-center gap-3 min-w-0">
+									<div className="flex size-8 items-center justify-center rounded-[4px] bg-[#f5f5f5] dark:bg-muted shrink-0 text-muted-foreground">
+										<ItemIcon className="size-4" />
 									</div>
-									<div className="flex shrink-0 items-center gap-2">
-										<span className="text-[11px] text-muted-foreground">متاح قريباً</span>
-										<IconChevronLeft className="size-4 text-muted-foreground/30" />
+									<div className="space-y-0.5 min-w-0 text-right">
+										<p className="text-xs font-bold text-foreground truncate">{item.title}</p>
+										<p className="text-xs text-muted-foreground truncate">
+											{item.description}
+										</p>
 									</div>
 								</div>
-							);
-						})}
-					</div>
-				</section>
-			)}
-
-			{/* في حالة عدم وجود أي نتائج بحث */}
-			{filteredActive.length === 0 && filteredUpcoming.length === 0 && (
+								<div className="flex shrink-0 items-center gap-2">
+									<span className="text-[11px] text-muted-foreground">متاح قريباً</span>
+									<IconChevronLeft className="size-4 text-muted-foreground/30" />
+								</div>
+							</div>
+						);
+					})}
+				</div>
+			) : (
 				<div className="py-12 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2 rounded-[4px] border border-dashed border-border bg-card">
 					<IconSearch className="size-8 stroke-[1.5] text-muted-foreground/40" />
 					<p className="font-bold text-foreground text-sm">لا توجد تصنيفات مطابقة للبحث</p>

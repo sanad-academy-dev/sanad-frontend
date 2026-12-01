@@ -61,7 +61,7 @@ export const useClassroomSessions = (
 /**
  * جلب جميع جلسات العيادة / الفصول لفحص التعارضات الشاملة بين المسارات
  */
-export const useAllClinicSessions = (filters?: ClassroomSessionFilters) => {
+export const useAllClinicSessions = (filters?: ClassroomSessionFilters, enabled = true) => {
 	const { data, isLoading, refetch } = useQuery<ClassroomSessionResponse[]>({
 		queryKey: ["classroom-all-sessions", filters],
 		queryFn: async () => {
@@ -82,7 +82,10 @@ export const useAllClinicSessions = (filters?: ClassroomSessionFilters) => {
 			}
 			return [];
 		},
-		staleTime: 1000 * 60 * 2,
+		enabled,
+		// تقليل وقت التخزين المؤقت لضمان فحص التعارضات في الوقت الفعلي
+		staleTime: 1000 * 30, // 30 ثانية بدلاً من دقيقتين
+		refetchInterval: 1000 * 60, // إعادة الجلب كل دقيقة عند فتح نافذة الجدولة
 	});
 
 	return {

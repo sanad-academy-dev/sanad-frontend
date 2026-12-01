@@ -454,7 +454,7 @@ export function ClassroomScheduleDialog({
 
 	// جلب جلسات الفصل الدراسي المسجلة في الباك إند وجلسات المنصة الشاملة لفحص التعارضات الفعلية
 	const { sessions: existingSessions } = useClassroomSessions(classroom.id);
-	const { sessions: allClinicSessions } = useAllClinicSessions();
+	const { sessions: allClinicSessions } = useAllClinicSessions(undefined, open);
 	const { patients: platformPatients } = usePatients();
 
 	// دمج الجلسات لفحص التعارضات المباشرة (مع استثناء الجلسة الجاري تعديلها حتى لا تتعارض مع نفسها)
@@ -603,7 +603,7 @@ export function ClassroomScheduleDialog({
 			});
 		}
 
-		if (platformPatients && platformPatients.length > 0) {
+		if (Array.isArray(platformPatients) && platformPatients.length > 0) {
 			platformPatients.forEach((p, idx) => {
 				if (!p.id || seenIds.has(p.id)) return;
 				list.push({
@@ -697,8 +697,9 @@ export function ClassroomScheduleDialog({
 	const [endTime, setEndTime] = useState("11:30");
 	const [enableRecurring, setEnableRecurring] = useState(false);
 
-	// أيام الدراسة المحددة (3 أيام أسبوعياً افتراضياً)
-	const [selectedDayIndices, setSelectedDayIndices] = useState<number[]>([0, 2, 4]);
+	// أيام الدراسة والوقت المختار (فارغة افتراضياً حتى يختار المستخدم بنفسه)
+	const [selectedDayIndices, setSelectedDayIndices] = useState<number[]>([]);
+	const [hasSelectedTime, setHasSelectedTime] = useState(false);
 
 	useEffect(() => {
 		if (!open) {
@@ -723,6 +724,7 @@ export function ClassroomScheduleDialog({
 			setStudyWeekBaseDate(dayDate);
 			setSelectedDate(dayDate);
 			setSelectedDayIndices([0]);
+			setHasSelectedTime(true);
 			setStartTime(
 				!Number.isNaN(startObj.getTime())
 					? `${pad(startObj.getHours())}:${pad(startObj.getMinutes())}`
@@ -804,7 +806,8 @@ export function ClassroomScheduleDialog({
 			today.setHours(0, 0, 0, 0);
 			setStudyWeekBaseDate(today);
 			setSelectedDate(today);
-			setSelectedDayIndices([0, 2, 4]);
+			setSelectedDayIndices([]);
+			setHasSelectedTime(false);
 			setStartTime("10:00");
 			setEndTime("11:30");
 			setTeachingLocation("web_app");
@@ -937,10 +940,13 @@ export function ClassroomScheduleDialog({
 		);
 	};
 
-	// حساب التواريخ المجدولة للمسار (في وضع التعديل نفحص التاريخ المحدد لهذه الحصة فقط)
+	// حساب التواريخ المجدولة للمسار (لا نعتمد تاريخاً افتراضياً قبل اختيار المستخدم للأيام)
 	const scheduledDates = useMemo<Date[]>(() => {
 		if (editingSession) {
 			return [selectedDate];
+		}
+		if (selectedDayIndices.length === 0) {
+			return [];
 		}
 		if (selectedTrack) {
 			const sessions = buildCurriculumSchedule({
@@ -954,13 +960,9 @@ export function ClassroomScheduleDialog({
 				return sessions.map((s) => s.date);
 			}
 		}
-		const dayDates =
-			selectedDayIndices.length > 0
-				? selectedDayIndices
-						.map((idx) => studyDays[idx]?.date)
-						.filter((d): d is Date => Boolean(d))
-				: [selectedDate];
-		return dayDates.length > 0 ? dayDates : [selectedDate];
+		return selectedDayIndices
+			.map((idx) => studyDays[idx]?.date)
+			.filter((d): d is Date => Boolean(d));
 	}, [
 		editingSession,
 		selectedTrack,
@@ -970,12 +972,15 @@ export function ClassroomScheduleDialog({
 		courseDetailsByItemId,
 	]);
 
-	// فحص تعارض المواعيد (تداخل غير متاح / تعارض بفارق ≤ 30 دقيقة) + تعارض جدول الطلاب الفعلي
+	// فحص تعارض المواعيد (يبدأ فقط بعد تحديد اليوم والوقت فعلياً) + تعارض جدول الطلاب الفعلي
 	const activeScheduleConflict = useMemo<{
 		kind: "time_overlap" | "time_buffer" | "student_conflict";
 		student?: StudentScheduleRow;
 		message: string;
 	} | null>(() => {
+		if (!editingSession && (selectedDayIndices.length === 0 || !hasSelectedTime)) {
+			return null;
+		}
 		const toMinutes = (t: string) => {
 			const [h, m] = t.split(":").map(Number);
 			return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
@@ -1123,6 +1128,9 @@ export function ClassroomScheduleDialog({
 
 		return null;
 	}, [
+		editingSession,
+		selectedDayIndices.length,
+		hasSelectedTime,
 		assignedScheduleStudentIds,
 		allAvailableStudents,
 		scheduledDates,
@@ -1153,6 +1161,7 @@ export function ClassroomScheduleDialog({
 					"يوجد تعارض في هذا الوقت: يُرجى الحذر والتأكد من القاعات ومواعيد الطلاب والمسارات الأخرى",
 			);
 		}
+		setHasSelectedTime(true);
 		setStartTime(slot.time);
 		const [h, m] = slot.time.split(":").map(Number);
 		const totalEndMins = h * 60 + m + 90;
@@ -1165,6 +1174,7 @@ export function ClassroomScheduleDialog({
 	};
 
 	const handleCustomTimeChange = (nextStart: string, nextEnd: string) => {
+		setHasSelectedTime(true);
 		setStartTime(nextStart);
 		setEndTime(nextEnd);
 	};
@@ -1175,7 +1185,8 @@ export function ClassroomScheduleDialog({
 		today.setHours(0, 0, 0, 0);
 		setStudyWeekBaseDate(today);
 		setSelectedDate(today);
-		setSelectedDayIndices([0, 2, 4]);
+		setSelectedDayIndices([]);
+		setHasSelectedTime(false);
 		setStartTime("10:00");
 		setEndTime("11:30");
 		setWhatsappNotify(true);
@@ -1348,6 +1359,16 @@ export function ClassroomScheduleDialog({
 		const sessionCategory =
 			getSessionCategoryForTrack(selectedTrack) || initialCategory || "عام وتأسيسي";
 
+		if (selectedDayIndices.length === 0) {
+			toast.error("يرجى اختيار يوم دراسة واحد على الأقل من أيام الدراسة أو من التقويم");
+			return;
+		}
+		if (!hasSelectedTime) {
+			toast.error("يرجى تحديد وقت بداية ونهاية الجلسة");
+			setIsCalendarPopoverOpen(true);
+			return;
+		}
+
 		const targetDays =
 			selectedDayIndices.length > 0
 				? selectedDayIndices.map((idx) => studyDays[idx]).filter(Boolean)
@@ -1492,7 +1513,7 @@ export function ClassroomScheduleDialog({
 					dir="rtl"
 				>
 					{/* ─── 1. ترويسة النافذة وشريط المسار ─── */}
-					<div className="flex items-center justify-between px-5 sm:px-6 py-3 border-b border-border/60 bg-card shrink-0">
+					<div className="flex items-center justify-between px-4 sm:px-5 py-2.5 border-b border-border/60 bg-card shrink-0">
 						<div className="flex items-center gap-2 text-xs text-muted-foreground select-none flex-wrap">
 							<DialogTitle className="text-sm font-bold text-foreground inline-flex items-center gap-1 m-0">
 								<span>{editingSession ? "تعديل الجدولة" : "جدولة"}</span>
@@ -1582,12 +1603,12 @@ export function ClassroomScheduleDialog({
 					>
 						<div
 							ref={scrollContainerRef}
-							className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+							className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 sm:px-5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start"
 						>
 							{/* ──── العمود الأيمن (تحديد المسار والجدولة والتفاصيل) ──── */}
 							<div
 								className={cn(
-									"space-y-3.5",
+									"space-y-2.5",
 									isExpandedWithTimeline && selectedTrack ? "lg:col-span-5" : "lg:col-span-7",
 								)}
 							>
@@ -1601,7 +1622,7 @@ export function ClassroomScheduleDialog({
 								{/* مربع المسار التعليمي المختار أو الإضافة */}
 								<div
 									className={cn(
-										"rounded-2xl border bg-card p-4 space-y-3 transition-colors",
+										"rounded-2xl border bg-card p-3 space-y-2 transition-colors",
 										trackError && !selectedTrack
 											? "border-rose-500 bg-rose-50/20 dark:bg-rose-950/20 ring-2 ring-rose-500/20"
 											: "border-border/80",
@@ -1750,9 +1771,9 @@ export function ClassroomScheduleDialog({
 								</div>
 
 								{/* مكان تدريس المسار */}
-								<div className="space-y-2.5">
+								<div className="space-y-2">
 									<div className="text-xs font-bold text-foreground">مكان تدريس المسار</div>
-									<div className="flex items-center gap-5 flex-wrap">
+									<div className="flex items-center gap-4 flex-wrap">
 										<label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-foreground">
 											<input
 												type="radio"
@@ -1760,7 +1781,7 @@ export function ClassroomScheduleDialog({
 												value="web_app"
 												checked={teachingLocation === "web_app"}
 												onChange={() => setTeachingLocation("web_app")}
-												className="accent-emerald-600 size-4 cursor-pointer"
+												className="accent-emerald-600 size-3.5 cursor-pointer"
 											/>
 											<span>مكالمة عبر تطبيق الويب</span>
 										</label>
@@ -1771,7 +1792,7 @@ export function ClassroomScheduleDialog({
 												value="third_party"
 												checked={teachingLocation === "third_party"}
 												onChange={() => setTeachingLocation("third_party")}
-												className="accent-purple-600 size-4 cursor-pointer"
+												className="accent-purple-600 size-3.5 cursor-pointer"
 											/>
 											<span>مكالمة عبر طرف ثالث</span>
 										</label>
@@ -1782,18 +1803,18 @@ export function ClassroomScheduleDialog({
 												value="on_site"
 												checked={teachingLocation === "on_site"}
 												onChange={() => setTeachingLocation("on_site")}
-												className="accent-purple-600 size-4 cursor-pointer"
+												className="accent-purple-600 size-3.5 cursor-pointer"
 											/>
 											<span>داخل الموقع</span>
 										</label>
 									</div>
 
 									{(teachingLocation === "web_app" || teachingLocation === "third_party") && (
-										<div className="relative rounded-2xl border border-purple-200/70 dark:border-purple-800/50 bg-purple-50/40 dark:bg-purple-950/20 p-3 space-y-2.5">
-											<div className="flex items-center justify-between gap-2.5">
+										<div className="relative rounded-xl border border-purple-200/70 dark:border-purple-800/50 bg-purple-50/40 dark:bg-purple-950/20 p-2.5 space-y-2">
+											<div className="flex items-center justify-between gap-2">
 												{/* اليمين: أيقونة + العنوان + رابط الاجتماع الحقيقي */}
-												<div className="flex items-center gap-2.5 min-w-0 flex-1">
-													<div className="size-10 rounded-xl bg-white dark:bg-card border border-border/80 shadow-2xs flex items-center justify-center shrink-0 overflow-hidden">
+												<div className="flex items-center gap-2 min-w-0 flex-1">
+													<div className="size-8.5 rounded-lg bg-white dark:bg-card border border-border/80 shadow-2xs flex items-center justify-center shrink-0 overflow-hidden">
 														{teachingLocation === "web_app" ? (
 															<SanadLogo
 																iconOnly
@@ -1918,19 +1939,16 @@ export function ClassroomScheduleDialog({
 																	onClick={() => setIsCalendarConnectOpen(false)}
 																/>
 																<div
-																	className="absolute top-full mt-2 left-0 z-50 w-76 rounded-2xl border border-border/80 bg-popover p-3.5 shadow-2xl space-y-3 animate-in fade-in zoom-in-95 duration-150"
+																	className="absolute top-full mt-1 left-0 z-50 w-48 rounded-xl border border-border/80 bg-popover p-2 shadow-xl space-y-1.5 animate-in fade-in zoom-in-95 duration-150"
 																	dir="rtl"
 																>
-																	<div className="text-center space-y-1 pb-2 border-b border-border/60">
-																		<div className="text-xs font-bold text-foreground">
+																	<div className="text-center pb-1 border-b border-border/60">
+																		<div className="text-[10.5px] font-bold text-foreground">
 																			ربط التقويم الخاص بك
 																		</div>
-																		<p className="text-[10.5px] text-muted-foreground leading-relaxed">
-																			زامن مواعيد الجلسات والحصص مع تقويمك بضغطة زر.
-																		</p>
 																	</div>
 
-																	<div className="space-y-2">
+																	<div className="space-y-1">
 																		{EASY_CALENDAR_PROVIDERS.map((provider) => {
 																			const isChecked = pendingCalendarDraft.includes(
 																				provider.id,
@@ -1943,39 +1961,34 @@ export function ClassroomScheduleDialog({
 																						handleTogglePendingCalendar(provider.id)
 																					}
 																					className={cn(
-																						"w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl border text-right transition-colors cursor-pointer",
+																						"w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg border text-right transition-colors cursor-pointer",
 																						isChecked
 																							? "border-purple-400/80 dark:border-purple-700 bg-purple-50/50 dark:bg-purple-950/30"
 																							: "border-border/70 bg-card hover:bg-muted/40",
 																					)}
 																				>
-																					<div className="flex items-center gap-2.5 min-w-0">
-																						<div className="size-8 rounded-lg bg-white dark:bg-background border border-border/70 flex items-center justify-center shrink-0 shadow-2xs">
+																					<div className="flex items-center gap-1.5 min-w-0">
+																						<div className="size-5 rounded-md bg-white dark:bg-background border border-border/70 flex items-center justify-center shrink-0">
 																							<CalendarProviderLogo
 																								providerId={provider.id}
-																								className="size-5"
+																								className="size-3.5"
 																							/>
 																						</div>
-																						<div className="min-w-0">
-																							<div className="text-xs font-semibold text-foreground truncate">
-																								{provider.name}
-																							</div>
-																							<div className="text-[10px] text-muted-foreground truncate">
-																								{provider.subtitle}
-																							</div>
-																						</div>
+																						<span className="text-[10.5px] font-semibold text-foreground truncate">
+																							{provider.name}
+																						</span>
 																					</div>
 
 																					<div
 																						className={cn(
-																							"size-4.5 rounded-md border flex items-center justify-center shrink-0 transition-colors",
+																							"size-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors",
 																							isChecked
 																								? "bg-emerald-600 border-emerald-600 text-white"
 																								: "border-border bg-background",
 																						)}
 																					>
 																						{isChecked && (
-																							<IconCheck className="size-3 stroke-[3]" />
+																							<IconCheck className="size-2.5 stroke-[3]" />
 																						)}
 																					</div>
 																				</button>
@@ -1983,13 +1996,13 @@ export function ClassroomScheduleDialog({
 																		})}
 																	</div>
 
-																	<div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
+																	<div className="flex items-center justify-between gap-1.5 pt-1 border-t border-border/60">
 																		<Button
 																			type="button"
 																			variant="outline"
 																			size="sm"
 																			onClick={() => setIsCalendarConnectOpen(false)}
-																			className="h-8 px-3.5 text-xs rounded-xl cursor-pointer"
+																			className="h-6.5 px-2 text-[10px] rounded-lg cursor-pointer"
 																		>
 																			إلغاء
 																		</Button>
@@ -1997,7 +2010,7 @@ export function ClassroomScheduleDialog({
 																			type="button"
 																			size="sm"
 																			onClick={handleConfirmCalendarConnect}
-																			className="h-8 px-4 text-xs font-semibold rounded-xl bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+																			className="h-6.5 px-2.5 text-[10px] font-semibold rounded-lg bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
 																		>
 																			ربط التقويم
 																		</Button>
@@ -2077,7 +2090,7 @@ export function ClassroomScheduleDialog({
 								</div>
 
 								{/* أيام الدراسة بلون المنصة الموف */}
-								<div className="space-y-2">
+								<div className="space-y-1.5">
 									<div className="flex items-center justify-between">
 										<div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
 											<span>أيام الدراسة</span>
@@ -2099,7 +2112,7 @@ export function ClassroomScheduleDialog({
 
 									{/* شبكة الأزرار المستطيلة للأيام الستة — عند النقر يتم اختيار اليوم وفتح نافذة تحديد الساعة، وإذا كان محدداً يتم إلغاؤه */}
 									<div
-										className="grid grid-cols-6 gap-2 sm:gap-2.5 w-full"
+										className="grid grid-cols-6 gap-2 w-full"
 										dir="rtl"
 									>
 										{studyDays.map((day, idx) => {
@@ -2110,7 +2123,7 @@ export function ClassroomScheduleDialog({
 													type="button"
 													onClick={() => handleToggleStudyDay(day.date, idx)}
 													className={cn(
-														"flex flex-col items-center justify-center h-12 sm:h-13 rounded-xl border transition-all cursor-pointer select-none bg-card",
+														"flex flex-col items-center justify-center h-10 rounded-lg border transition-all cursor-pointer select-none bg-card",
 														isSelected
 															? "border-purple-600 dark:border-purple-500 bg-purple-50/50 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400 font-semibold ring-2 ring-purple-200 dark:ring-purple-900/60"
 															: "border-border/80 dark:border-border/60 text-muted-foreground hover:border-purple-300 dark:hover:border-purple-800 hover:bg-muted/30",
@@ -2119,7 +2132,7 @@ export function ClassroomScheduleDialog({
 												>
 													<span
 														className={cn(
-															"text-xs sm:text-sm leading-none",
+															"text-xs leading-none",
 															isSelected
 																? "font-bold text-purple-600 dark:text-purple-400"
 																: "font-normal text-muted-foreground",
@@ -2130,7 +2143,7 @@ export function ClassroomScheduleDialog({
 													<span
 														title={day.dayNameAr}
 														className={cn(
-															"text-[10px] sm:text-[11px] leading-none mt-1 truncate max-w-full px-0.5",
+															"text-[10px] leading-none mt-1 truncate max-w-full px-0.5",
 															isSelected
 																? "font-semibold text-purple-600 dark:text-purple-400"
 																: "font-normal text-muted-foreground",
@@ -2143,7 +2156,7 @@ export function ClassroomScheduleDialog({
 										})}
 									</div>
 
-									<div className="border-b border-border/70 pt-0.5" />
+									<div className="border-b border-border/70" />
 								</div>
 
 								{/* حقل الملاحظات الإضافية */}
@@ -2152,7 +2165,7 @@ export function ClassroomScheduleDialog({
 										value={notes}
 										onChange={(e) => setNotes(e.target.value)}
 										placeholder="أضف ملاحظات..."
-										className="text-xs rounded-xl min-h-[56px] h-[56px] bg-card border-border/80 resize-none p-2.5 "
+										className="text-xs rounded-xl min-h-[42px] h-[42px] bg-card border-border/80 resize-none p-2"
 									/>
 								</div>
 							</div>
@@ -2160,18 +2173,18 @@ export function ClassroomScheduleDialog({
 							{/* ──── العمود الأوسط / الأيسر (بيانات موظف / مدرب المسار المختار) ──── */}
 							<div
 								className={cn(
-									"space-y-3",
+									"space-y-2.5",
 									isExpandedWithTimeline && selectedTrack ? "lg:col-span-4" : "lg:col-span-5",
 								)}
 								dir="rtl"
 							>
 								{/* رأس البطاقة المصغرة للتعريف */}
 								{selectedTrack ? (
-									<div className="flex items-center gap-3 p-2.5 rounded-xl border border-border/80 bg-card">
-										<div className="size-9 rounded-lg bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800/60 flex items-center justify-center shrink-0 text-purple-600 dark:text-purple-400">
-											<IconDeviceDesktop className="size-4.5" />
+									<div className="flex items-center gap-2.5 p-2 rounded-xl border border-border/80 bg-card">
+										<div className="size-8 rounded-lg bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800/60 flex items-center justify-center shrink-0 text-purple-600 dark:text-purple-400">
+											<IconDeviceDesktop className="size-4" />
 										</div>
-										<div className="space-y-1 flex-1 min-w-0">
+										<div className="space-y-0.5 flex-1 min-w-0">
 											<div className="text-xs font-bold text-foreground truncate">
 												{selectedTrack.name}
 											</div>
@@ -2182,21 +2195,21 @@ export function ClassroomScheduleDialog({
 									</div>
 								) : (
 									/* هيكل لودر رمادي مطابق للصورة تماماً في حال عدم تحديد مسار بعد */
-									<div className="flex items-center gap-3 p-2.5 rounded-xl border border-border/70 bg-card">
-										<div className="size-10 rounded-xl bg-gray-200 dark:bg-gray-700/80 animate-pulse shrink-0" />
-										<div className="space-y-1.5 flex-1 min-w-0">
-											<div className="h-3.5 w-44 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
+									<div className="flex items-center gap-2.5 p-2 rounded-xl border border-border/70 bg-card">
+										<div className="size-8.5 rounded-lg bg-gray-200 dark:bg-gray-700/80 animate-pulse shrink-0" />
+										<div className="space-y-1 flex-1 min-w-0">
+											<div className="h-3 w-40 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
 											<div className="flex items-center gap-2">
-												<div className="h-2.5 w-20 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
+												<div className="h-2 w-16 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
 												<span className="text-gray-400 dark:text-gray-600 text-xs">·</span>
-												<div className="h-2.5 w-24 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
+												<div className="h-2 w-20 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
 											</div>
 										</div>
 									</div>
 								)}
 
 								{/* بطاقة الموظف / المدرب والمسار المختار */}
-								<div className="rounded-xl border border-border/80 bg-card p-3 space-y-2.5 text-right">
+								<div className="rounded-xl border border-border/80 bg-card p-2.5 space-y-2 text-right">
 									<div className="flex items-center justify-between">
 										<div className="flex items-center gap-2 text-xs font-bold text-foreground">
 											<IconId className="size-4 text-purple-600" />
@@ -2351,13 +2364,13 @@ export function ClassroomScheduleDialog({
 								</div>
 
 								{/* معلومات الجلسة والتدريب */}
-								<div className="rounded-xl border border-border/80 bg-card p-3 space-y-2.5  text-right">
+								<div className="rounded-xl border border-border/80 bg-card p-2.5 space-y-2 text-right">
 									<div className="flex items-center gap-2 text-xs font-bold text-foreground">
 										<IconCalendarEvent className="size-4 text-purple-600" />
 										<span>معلومات الجلسة والتدريب</span>
 									</div>
 
-									<div className="space-y-2.5 text-xs">
+									<div className="space-y-2 text-xs">
 										{/* المشاركون */}
 										<div className="flex items-center gap-2.5 min-w-0">
 											<div className="flex items-center gap-1.5 w-24 shrink-0 text-muted-foreground">
@@ -2543,7 +2556,7 @@ export function ClassroomScheduleDialog({
 						) : null}
 
 						{/* ─── 4. تذييل النافذة المنبثقة وأزرار الإجراءات السفلية ─── */}
-						<div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-2.5 border-t border-border/60 bg-card shrink-0">
+						<div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 py-2 border-t border-border/60 bg-card shrink-0">
 							{/* الطرف الأيمن: أزرار البداية، المدرب، الطلاب مع الأفاتارات فوق الزر، وزر المزيد */}
 							<div className="flex items-center gap-2 flex-wrap">
 								{/* 1. زر البداية — ينقر عليه لفتح/طي التقويم والوقت المضمن */}
@@ -2563,12 +2576,24 @@ export function ClassroomScheduleDialog({
 								>
 									<IconCalendar className="size-3.5 text-purple-600 dark:text-purple-400" />
 									<span>البداية:</span>
-									<span className="font-bold text-purple-600 dark:text-purple-400">
-										{startTime}
-									</span>
-									<span className="text-[10px] text-muted-foreground mr-0.5">
-										({selectedDate.getDate()} {ARABIC_MONTHS[selectedDate.getMonth()]})
-									</span>
+									{hasSelectedTime || editingSession ? (
+										<>
+											<span className="font-bold text-purple-600 dark:text-purple-400">
+												{startTime}
+											</span>
+											{selectedDayIndices.length > 0 && (
+												<span className="text-[10px] text-muted-foreground mr-0.5">
+													({selectedDate.getDate()} {ARABIC_MONTHS[selectedDate.getMonth()]})
+												</span>
+											)}
+										</>
+									) : (
+										<span className="text-muted-foreground font-medium">
+											{selectedDayIndices.length > 0
+												? `${selectedDate.getDate()} ${ARABIC_MONTHS[selectedDate.getMonth()]} · اختر الوقت`
+												: "غير محدد"}
+										</span>
+									)}
 								</button>
 
 								{/* 2. زر موظفي / مدربي المسار المختار */}

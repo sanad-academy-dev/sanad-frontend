@@ -1,7 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Stats } from "@/components/common/stats";
 import { OwnersTable } from "@/features/services/owners/components/owners-table";
-import { OWNERS_STATS } from "@/features/services/owners/data/stats";
+import { useOwners } from "@/features/services/owners/hooks/use-owners";
+import { useOwnerStats } from "@/features/services/owners/data/stats";
 import { getSession } from "@/functions/get-session";
 import { PERMISSIONS } from "@/lib/permissions";
 
@@ -21,11 +22,14 @@ export const Route = createFileRoute("/_pathless-layout/services/owners")({
 });
 
 function RouteComponent() {
+	const { owners } = useOwners();
+	const stats = useOwnerStats(owners);
+
 	return (
 		<div className="flex flex-1 flex-col">
 			<Stats
 				className="px-4"
-				stats={OWNERS_STATS}
+				stats={stats}
 			/>
 			<OwnersTable />
 		</div>

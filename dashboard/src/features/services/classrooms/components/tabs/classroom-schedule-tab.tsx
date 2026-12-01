@@ -211,7 +211,9 @@ export function ClassroomScheduleTab({ classroom }: ClassroomScheduleTabProps) {
 	const [events, setEvents] = useState<ClassroomSessionEvent[]>([]);
 
 	// ربط الجلسات مع الباك إند
-	const { sessions: serverSessions } = useClassroomSessions(classroom.id);
+	const { sessions: serverSessions, isLoading: isSessionsLoading } = useClassroomSessions(
+		classroom.id,
+	);
 	const updateSessionMutation = useUpdateClassroomSession(classroom.id);
 	const deleteSessionMutation = useDeleteClassroomSession(classroom.id);
 	const deleteTrackSessionsMutation = useDeleteClassroomTrackSessions(classroom.id);
@@ -832,59 +834,67 @@ export function ClassroomScheduleTab({ classroom }: ClassroomScheduleTabProps) {
 
 			{/* ─── 3. حاوية التقويم الأساسية (FullCalendar Monarch Grid) ─── */}
 			<div
-				className="rounded-2xl border border-border/70 bg-card p-2 sm:p-4 shadow-2xs sanad-fullcalendar-wrapper"
+				className="w-full sanad-fullcalendar-wrapper"
 				dir="rtl"
 			>
 				{isMounted ? (
-					<Calendar
-						ref={calendarRef}
-						colorScheme={isDark ? "dark" : "light"}
-						plugins={[themePlugin, dayGridPlugin, listPlugin]}
-						initialView="dayGridMonth"
-						locale={arLocale}
-						direction="rtl"
-						firstDay={6}
-						dayHeaderFormat={{ weekday: "short" }}
-						headerToolbar={false}
-						datesSet={(arg) => {
-							setCurrentTitle(arg.view.title);
-						}}
-						events={filteredEvents}
-						eventClick={(info) => {
-							setSelectedEventId(info.event.id);
-						}}
-						eventContent={(eventInfo) => {
-							const { event } = eventInfo;
-							const props = event.extendedProps as ClassroomSessionEvent["extendedProps"];
+					<>
+						{isSessionsLoading && events.length === 0 ? (
+							<div className="h-[600px] flex items-center justify-center text-xs text-muted-foreground animate-pulse">
+								جاري تحميل الجلسات...
+							</div>
+						) : (
+							<Calendar
+								ref={calendarRef}
+								colorScheme={isDark ? "dark" : "light"}
+								plugins={[themePlugin, dayGridPlugin, listPlugin]}
+								initialView="dayGridMonth"
+								locale={arLocale}
+								direction="rtl"
+								firstDay={6}
+								dayHeaderFormat={{ weekday: "short" }}
+								headerToolbar={false}
+								datesSet={(arg) => {
+									setCurrentTitle(arg.view.title);
+								}}
+								events={filteredEvents}
+								eventClick={(info) => {
+									setSelectedEventId(info.event.id);
+								}}
+								eventContent={(eventInfo) => {
+									const { event } = eventInfo;
+									const props = event.extendedProps as ClassroomSessionEvent["extendedProps"];
 
-							let IconComp = IconChartBar;
-							if (props.iconType === "check") IconComp = IconCircleCheck;
-							if (props.iconType === "alert") IconComp = IconAlertCircle;
+									let IconComp = IconChartBar;
+									if (props.iconType === "check") IconComp = IconCircleCheck;
+									if (props.iconType === "alert") IconComp = IconAlertCircle;
 
-							return (
-								<div
-									className={cn(
-										"w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium border shadow-none cursor-pointer transition-all hover:opacity-90 select-none overflow-hidden",
-										props.bgClass || "bg-muted/40 border-border/60 text-foreground",
-									)}
-									title={`${event.title} (${props.category})`}
-									dir="rtl"
-								>
-									<div className="flex items-center gap-1.5 min-w-0 flex-1">
-										<IconComp className={cn("size-3.5 shrink-0", props.iconColorClass)} />
-										<span className="truncate font-semibold">{event.title}</span>
-									</div>
-									<span className="shrink-0 text-[9px] font-mono px-1 py-0.2 rounded bg-black/5 dark:bg-white/10 text-muted-foreground font-bold">
-										{props.tag || "TI"}
-									</span>
-								</div>
-							);
-						}}
-						height="auto"
-						contentHeight="auto"
-						dayMaxEvents={false}
-						moreLinkText="أخرى"
-					/>
+									return (
+										<div
+											className={cn(
+												"w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium border shadow-none cursor-pointer transition-all hover:opacity-90 select-none overflow-hidden",
+												props.bgClass || "bg-muted/40 border-border/60 text-foreground",
+											)}
+											title={`${event.title} (${props.category})`}
+											dir="rtl"
+										>
+											<div className="flex items-center gap-1.5 min-w-0 flex-1">
+												<IconComp className={cn("size-3.5 shrink-0", props.iconColorClass)} />
+												<span className="truncate font-semibold">{event.title}</span>
+											</div>
+											<span className="shrink-0 text-[9px] font-mono px-1 py-0.2 rounded bg-black/5 dark:bg-white/10 text-muted-foreground font-bold">
+												{props.tag || "TI"}
+											</span>
+										</div>
+									);
+								}}
+								height="auto"
+								contentHeight="auto"
+								dayMaxEvents={false}
+								moreLinkText="أخرى"
+							/>
+						)}
+					</>
 				) : (
 					<div className="h-[600px] flex items-center justify-center text-xs text-muted-foreground animate-pulse">
 						جاري تحميل التقويم...
@@ -892,7 +902,7 @@ export function ClassroomScheduleTab({ classroom }: ClassroomScheduleTabProps) {
 				)}
 
 				{/* ─── 4. شريط الألوان والتصنيفات السفلي (مطابق تماماً للصورة) ─── */}
-				<div className="flex items-center justify-center gap-6 sm:gap-10 pt-4 pb-2 px-2 border-t border-border/50 flex-wrap">
+				<div className="flex items-center justify-center gap-6 sm:gap-10 pt-4 pb-2 px-2 flex-wrap">
 					{CATEGORY_LEGEND.map((cat) => (
 						<button
 							key={cat.id}

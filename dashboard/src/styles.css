@@ -773,6 +773,7 @@ dialog::backdrop {
 .sanad-fullcalendar-wrapper {
   font-family: inherit;
   direction: rtl !important;
+  width: 100%;
   height: auto;
 }
 
@@ -780,10 +781,11 @@ dialog::backdrop {
   font-family: inherit;
   direction: rtl !important;
   --fc-border-color: var(--border);
-  --fc-page-bg-color: transparent;
+  --fc-page-bg-color: var(--card);
   --fc-neutral-bg-color: var(--muted);
   --fc-list-event-hover-bg-color: var(--muted);
   --fc-today-bg-color: transparent;
+  width: 100% !important;
   height: auto !important;
 }
 
@@ -793,10 +795,12 @@ dialog::backdrop {
 }
 
 .sanad-fullcalendar-wrapper .fc-scrollgrid {
+  width: 100% !important;
+  background-color: var(--card);
   border: 1px solid var(--border) !important;
-  border-radius: 8px !important;
+  border-radius: 12px !important;
   height: auto !important;
-  overflow: visible !important;
+  overflow: hidden !important;
 }
 
 .sanad-fullcalendar-wrapper .fc-scroller {
